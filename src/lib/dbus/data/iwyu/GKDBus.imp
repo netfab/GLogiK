@@ -166,5 +166,13 @@
 			"\"lib/dbus/GKDBus.hpp\"",
 			"public"
 		]
+	},
+	{
+		"symbol": [
+			"GKDBUS::BusConnection",
+			"fwd-decl",
+			"\"lib/dbus/GKDBusConnection.hpp\"",
+			"public"
+		]
 	}
 ]

@@ -33,18 +33,71 @@ function run_jq()
 		"SIGv2v"
 	)
 
-	jq -n --tab '
-		[
-			$ARGS.positional[] | {
-				include: [
-					("\"lib/dbus/events/" + . + ".hpp\""), "private",
-					"\"lib/dbus/GKDBus.hpp\"", "public"
-				]
-			}
-		]
-	' --args "${headers[@]}" > GKDBus.imp
+	local -rA symbols=(
+		["GKDBUS::BusConnection"]="lib/dbus/GKDBusConnection.hpp"
+	)
 
-	ret=$?
+	local headers_json
+	local symbols_json
+
+	headers_json=$(printf '%s\n' "${headers[@]}" | jq -R . | jq -s .)
+	symbols_json=$(
+		for symbol in "${!symbols[@]}"; do
+			jq -n \
+				--arg symbol "${symbol}" \
+				--arg header "${symbols[${symbol}]}" \
+				'{symbol: $symbol, header: $header}'
+		done | jq -s .
+	)
+
+	jq_headers_string='
+	        (
+	            $headers[] |
+	            {
+	                include: [
+	                    ("\"lib/dbus/events/" + . + ".hpp\""), "private",
+	                    "\"lib/dbus/GKDBus.hpp\"", "public"
+	                ]
+	            }
+	        )
+'
+	jq_symbols_string='
+			(
+	            $symbols[] |
+	            {
+	                symbol: [
+	                    .symbol,
+	                    "fwd-decl",
+                        ("\"" + .header + "\""),
+	                    "public"
+	                ]
+	            }
+			)
+'
+
+	if [[ ${#symbols[@]} -gt 0 ]]; then
+		jq_headers_string+=","
+		jq -n --tab \
+		    --argjson headers "${headers_json}" \
+		    --argjson symbols "${symbols_json}" \
+		"
+		    [
+				${jq_headers_string}
+				${jq_symbols_string}
+		    ]
+		" > GKDBus.imp
+		ret=$?
+	else
+		jq -n --tab \
+		    --argjson headers "${headers_json}" \
+		"
+		    [
+				${jq_headers_string}
+		    ]
+		" > GKDBus.imp
+		ret=$?
+	fi
+
 	printf "jq return code: ${ret}\n"
 	exit ${ret}
 }
