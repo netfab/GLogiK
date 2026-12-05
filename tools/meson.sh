@@ -182,11 +182,11 @@ function configure_action() {
 	# https://mesonbuild.com/Builtin-options.html#build-type-options
 	local mesonconfigure=(
 		meson setup
+		-Dbuildtype="plain"
 		-Doptimization=2
 		-Dcpp_args="${CPPARGS}"
 		-Dwerror=true
 		-Db_asneeded=true
-		-Drelative_udev_rules_dir=true
 		--prefix="${ABS_INSTALL_DIR}"
 		-Ddocdir=GLogiK-9999
 		# XXX with DESTDIR

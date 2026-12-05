@@ -48,7 +48,8 @@ bash build.sh -c -M
 # --
 
 info 'BUILD: DBus:off'
-bash build.sh -M -d --disable-dbus --disable-qt6 --disable-systray
+bash build.sh -M -d --disable-dbus --disable-qt6 --disable-systray \
+	--disable-notifications --disable-libnotify
 check_ret $?
 bash build.sh -c -M
 check_ret $?
