@@ -38,7 +38,6 @@ variables:
       -Dcpp_args="${CPP_ARGS}"
       -Dwerror=true
       -Db_asneeded=true
-      -Drelative_udev_rules_dir=true
       ${MESON_OPTIONS}
     - meson compile -C ${BUILD_DIR}-${CXX}
 
