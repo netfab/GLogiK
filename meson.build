@@ -180,6 +180,11 @@ if udev_rules_dir == ''
   udev_rules_dir = udev_dep.get_variable(pkgconfig : 'udevdir')
   udev_rules_dir = udev_rules_dir / 'rules.d'
 
+  #! drop prefix from udev_rules_dir if found
+  if udev_rules_dir.startswith(gk_prefix)
+    udev_rules_dir = udev_rules_dir.replace(gk_prefix, '')
+  endif
+
   # drop the system prefix if present.
   if fs_module.is_absolute(udev_rules_dir)
     udev_rules_dir = udev_rules_dir.substring(1)
