@@ -11,6 +11,7 @@ option('docdir', type: 'string', value: 'GLogiK', description: 'documentation in
 option('hidapi', type: 'boolean', value: true, description: 'hidapi support')
 option('notifications', type: 'boolean', value: true, description: 'notifications support')
 option('libnotify', type: 'boolean', value: true, description: 'libnotify support')
+option('logdir', type: 'string', value: '', description: 'directory for log files. default: /var/log/GLogiK')
 option('qt6', type: 'boolean', value: true, description: 'Qt6 Graphical User Interface')
 option('systray', type: 'boolean', value: true, description: 'build systray icon into service using Qt')
 option('udev_rules_dir', type: 'string', value: '', description: 'udev rules installation directory')

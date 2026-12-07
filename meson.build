@@ -24,10 +24,15 @@ gk_sysconfdir = get_option('sysconfdir')
    gk_sbindir = get_option('sbindir')
     gk_bindir = get_option('bindir')
    gk_datadir = get_option('datadir')
+    #! custom
+    gk_logdir = get_option('logdir')
 
  pbm_data_dir = gk_datadir / meson.project_name() / 'pbm'
   qt_data_dir = gk_datadir / meson.project_name() / 'qt'
     gk_docdir = gk_datadir / 'doc' / get_option('docdir')
+    if gk_logdir == ''
+      gk_logdir = '/' / 'var' / 'log' / meson.project_name()
+    endif
 
 # absolute libdir path for install_rpath
 fs_module = import('fs')
@@ -250,9 +255,6 @@ boost_process_dep = dependency(
 )
 #! >>> end boost deps
 #! >>> end dependencies
-
-# FIXME
-gk_logdir = '/var/log/GLogiK'
 
 #! ---
 #! --- config.h generation
@@ -1027,6 +1029,7 @@ summary(
         'sbindir': gk_sbindir,
         'datadir': gk_datadir,
          'docdir': gk_docdir,
+         'logdir': gk_logdir,
           'RPATH': gk_libdir_absolute,
    'udevrulesdir': udev_rules_dir
   },
