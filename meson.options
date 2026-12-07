@@ -14,4 +14,4 @@ option('libnotify', type: 'boolean', value: true, description: 'libnotify suppor
 option('logdir', type: 'string', value: '', description: 'directory for log files. default: /var/log/GLogiK')
 option('qt6', type: 'boolean', value: true, description: 'Qt6 Graphical User Interface')
 option('systray', type: 'boolean', value: true, description: 'build systray icon into service using Qt')
-option('udev_rules_dir', type: 'string', value: '', description: 'udev rules installation directory')
+option('udevrulesdir', type: 'string', value: '', description: 'udev rules installation directory')

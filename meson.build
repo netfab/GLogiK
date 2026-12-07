@@ -24,15 +24,17 @@ gk_sysconfdir = get_option('sysconfdir')
    gk_sbindir = get_option('sbindir')
     gk_bindir = get_option('bindir')
    gk_datadir = get_option('datadir')
-    #! custom
-    gk_logdir = get_option('logdir')
 
- pbm_data_dir = gk_datadir / meson.project_name() / 'pbm'
-  qt_data_dir = gk_datadir / meson.project_name() / 'qt'
-    gk_docdir = gk_datadir / 'doc' / get_option('docdir')
-    if gk_logdir == ''
-      gk_logdir = '/' / 'var' / 'log' / meson.project_name()
-    endif
+  #! custom paths
+  pbm_data_dir = gk_datadir / meson.project_name() / 'pbm'
+   qt_data_dir = gk_datadir / meson.project_name() / 'qt'
+     gk_docdir = gk_datadir / 'doc' / get_option('docdir')
+     gk_logdir = get_option('logdir')
+udev_rules_dir = get_option('udevrulesdir')
+
+if gk_logdir == ''
+  gk_logdir = '/' / 'var' / 'log' / meson.project_name()
+endif
 
 # absolute libdir path for install_rpath
 fs_module = import('fs')
@@ -65,8 +67,6 @@ endif
 glogikd_user = get_option('daemon-user')
 glogikd_group = get_option('daemon-group')
 glogiks_group = get_option('desktop-service-group')
-
-udev_rules_dir = get_option('udev_rules_dir')
 
 #! ----------
 
