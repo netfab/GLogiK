@@ -188,7 +188,6 @@ function configure_action() {
 		-Dwerror=true
 		-Db_asneeded=true
 		--prefix="${ABS_INSTALL_DIR}"
-		-Ddocdir=GLogiK-9999
 		# XXX with DESTDIR
 		#--prefix=/usr
 		#--datadir=/usr/share

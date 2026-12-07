@@ -28,9 +28,13 @@ gk_sysconfdir = get_option('sysconfdir')
   #! custom paths
   pbm_data_dir = gk_datadir / meson.project_name() / 'pbm'
    qt_data_dir = gk_datadir / meson.project_name() / 'qt'
-     gk_docdir = gk_datadir / 'doc' / get_option('docdir')
+     gk_docdir = get_option('docdir')
      gk_logdir = get_option('logdir')
 udev_rules_dir = get_option('udevrulesdir')
+
+if gk_docdir == ''
+  gk_docdir = gk_datadir / 'doc' / meson.project_name()
+endif
 
 if gk_logdir == ''
   gk_logdir = '/' / 'var' / 'log' / meson.project_name()
