@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,37 +19,36 @@
  *
  */
 
-#ifndef SRC_BIN_DAEMON_GLOGIKD_DAEMON_HPP_
-#define SRC_BIN_DAEMON_GLOGIKD_DAEMON_HPP_
+#pragma once
 
-#define GLOGIKD_DAEMON_NAME "GLogiKd"
+#include "config.h"
 
 #include <sys/types.h>
 
 #include <string>
 
-#include "daemonControl.hpp"
+#include "daemonStatus.hpp"
 
-#if GKDBUS
+#if HAVE_GKDBUS
 #include "sleepInhibition.hpp"
 #endif
 
-namespace GLogiK
+namespace GLogiK::Daemon
 {
 
 class GLogiKDaemon
-#if GKDBUS
-	:	public DaemonControl,
+#if HAVE_GKDBUS
+	:	public DaemonStatus,
 		private SleepInhibition
 #else
-	:	public DaemonControl
+	:	public DaemonStatus
 #endif
 {
 	public:
-		GLogiKDaemon(const int& argc,char *argv[]);
-		~GLogiKDaemon(void);
+		GLogiKDaemon(int argc, char *argv[]);
+		~GLogiKDaemon();
 
-		int run(void);
+		int run();
 
 	protected:
 	private:
@@ -58,12 +57,10 @@ class GLogiKDaemon
 		bool _version;
 		bool _PIDFileCreated;
 
-		void createPIDFile(void);
-		void dropPrivileges(void);
-		void parseCommandLine(const int& argc, char *argv[]);
+		void createPIDFile();
+		void dropPrivileges();
+		void parseCommandLine(int argc, char *argv[]);
 		static void handleSignal(int signum);
 };
 
-} // namespace GLogiK
-
-#endif
+} // namespace GLogiK::Daemon

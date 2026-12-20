@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,18 +19,24 @@
  *
  */
 
+#include <cstdint>
+
+#include <string>
+
 #include "lib/utils/utils.hpp"
+
+#include "uint8.hpp" // ArgUInt8
 
 #include "MKeysID.hpp"
 
-namespace NSGKDBus
+namespace GKDBUS::Types
 {
 
 using namespace NSGKUtils;
 
 void TypeMKeysID::appendMKeysID(const GLogiK::MKeysID keyID)
 {
-	const uint8_t value = toEnumType(keyID);
+	const std::uint8_t value = toEnumType(keyID);
 	this->appendUInt8(value);
 }
 
@@ -38,7 +44,7 @@ void TypeMKeysID::appendMKeysID(const GLogiK::MKeysID keyID)
  * helper function to get MKeysID
  * see also TypeMKeysID::appendMKeysID
  */
-const GLogiK::MKeysID ArgMKeysID::getNextMKeysIDArgument(void)
+GLogiK::MKeysID ArgMKeysID::getNextMKeysIDArgument()
 {
 	GK_LOG_FUNC
 
@@ -46,9 +52,9 @@ const GLogiK::MKeysID ArgMKeysID::getNextMKeysIDArgument(void)
 
 	try
 	{
-		const uint8_t value = ArgUInt8::getNextByteArgument();
+		const std::uint8_t value = ArgUInt8::getNextByteArgument();
 
-		if(value > GLogiK::MKeyID_MAX)
+		if(value > GLogiK::MKeysID::MKEY_MAX)
 			throw GLogiKExcept("wrong MKeysID value");
 
 		id = static_cast<GLogiK::MKeysID>(value);
@@ -62,4 +68,4 @@ const GLogiK::MKeysID ArgMKeysID::getNextMKeysIDArgument(void)
 	return id;
 }
 
-} // namespace NSGKDBus
+} // namespace GKDBUS::Types

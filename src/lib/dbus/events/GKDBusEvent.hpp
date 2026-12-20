@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,8 +19,7 @@
  *
  */
 
-#ifndef SRC_LIB_DBUS_EVENTS_GKDBUS_EVENT_HPP_
-#define SRC_LIB_DBUS_EVENTS_GKDBUS_EVENT_HPP_
+#pragma once
 
 #include <cstdint>
 
@@ -29,20 +28,17 @@
 
 #include <dbus/dbus.h>
 
-#include "lib/dbus/messages/GKDBusReply.hpp"
-#include "lib/dbus/messages/GKDBusErrorReply.hpp"
-
-namespace NSGKDBus
+namespace GKDBUS::Events
 {
 
-enum class GKDBusEventType : uint8_t
+enum class DBusEventType : std::uint8_t
 {
-	GKDBUS_EVENT_METHOD = 0,
-	GKDBUS_EVENT_SIGNAL
+	DBUS_METHOD_EVENT = 0,
+	DBUS_SIGNAL_EVENT
 };
 
 /* structure for introspection */
-struct DBusMethodArgument
+struct DBusEventArgument
 {
 	const std::string type;
 	const std::string name;
@@ -50,65 +46,83 @@ struct DBusMethodArgument
 	const std::string comment;
 };
 
-class GKDBusEvent
-	:	protected GKDBusMessageReply,
-		protected GKDBusMessageErrorReply
+class DBusEvent
 {
 	public:
+		std::vector<DBusEventArgument> arguments;
 		const std::string eventName;
-		std::vector<DBusMethodArgument> arguments;
-		GKDBusEventType eventType;
+		const std::string eventSender;
+		DBusEventType eventType;
 		const bool introspectable;
+
+		void callback(
+			DBusConnection* const connection,
+			DBusMessage* message,
+			DBusMessage* asyncContainer
+		);
+
+		virtual ~DBusEvent();
+
+	protected:
+		DBusEvent(
+			const std::string & name,
+			const std::string & sender,
+			const std::vector<DBusEventArgument> & args,
+			DBusEventType type,
+			bool intr
+		);
+
+	private:
+		DBusEvent() = delete;
 
 		virtual void runCallback(
 			DBusConnection* const connection,
 			DBusMessage* message,
 			DBusMessage* asyncContainer
 		) = 0;
+};
 
-		virtual ~GKDBusEvent(void);
+
+class GKDBusEvent
+	:	public DBusEvent
+{
+	public:
+		~GKDBusEvent() = default;
 
 	protected:
 		GKDBusEvent(
-			const char* n,
-			const std::vector<DBusMethodArgument> & a,
-			GKDBusEventType t,
-			const bool i
-		);
-
-		void sendReplyError(
-			DBusConnection* const connection,
-			DBusMessage* message,
-			const char* errorString
-		);
-
-		void sendCallbackError(
-			DBusConnection* const connection,
-			DBusMessage* message,
-			const char* errorString
-		);
+			const std::string & name,
+			const std::string & sender,
+			const std::vector<DBusEventArgument> & args,
+			DBusEventType type,
+			bool intr)
+				:	DBusEvent(name, sender, args, type, intr) {}
 
 	private:
-		GKDBusEvent(void) = delete;
+		GKDBusEvent() = delete;
 };
 
-class GKDBusIntrospectableSignal
+
+class introspectableSignalEvent
+	:	public DBusEvent
 {
 	public:
-		GKDBusIntrospectableSignal(
-			const char* name,
-			const std::vector<DBusMethodArgument> & args
-		);
-		~GKDBusIntrospectableSignal() = default;
-
-		const std::string name;
-		const std::vector<DBusMethodArgument> arguments;
+		introspectableSignalEvent(
+			const std::string & name,
+			const std::vector<DBusEventArgument> & args)
+				:	DBusEvent(name, "", args, DBusEventType::DBUS_SIGNAL_EVENT, true) {}
+		~introspectableSignalEvent() = default;
 
 	protected:
+
 	private:
-		GKDBusIntrospectableSignal(void) = delete;
+		introspectableSignalEvent() = delete;
+
+		inline void runCallback(
+			DBusConnection* const connection,
+			DBusMessage* message,
+			DBusMessage* asyncContainer
+		) {	/* do nothing */ }
 };
 
-} // namespace NSGKDBus
-
-#endif
+} // namespace GKDBUS::Events

@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,24 +19,23 @@
  *
  */
 
-#ifndef SRC_LIB_DBUS_MSG_GKDBUS_ARGTYPES_BOOLEAN_HPP_
-#define SRC_LIB_DBUS_MSG_GKDBUS_ARGTYPES_BOOLEAN_HPP_
+#pragma once
 
-#include "TypeBase.hpp"
 #include "ArgBase.hpp"
+#include "TypeBase.hpp"
 
-namespace NSGKDBus
+namespace GKDBUS::Types
 {
 
 class TypeBoolean
 	:	virtual private TypeBase
 {
 	public:
-		void appendBoolean(const bool value);
+		void appendBoolean(bool value);
 
 	protected:
-		TypeBoolean(void) = default;
-		~TypeBoolean(void) = default;
+		TypeBoolean() = default;
+		~TypeBoolean() = default;
 
 	private:
 };
@@ -46,16 +45,14 @@ class ArgBoolean
 	:	virtual protected ArgBase
 {
 	public:
-		static const bool getNextBooleanArgument(void);
+		static bool getNextBooleanArgument();
 
 	protected:
-		ArgBoolean(void) = default;
-		~ArgBoolean(void) = default;
+		ArgBoolean() = default;
+		~ArgBoolean() = default;
 
 	private:
 
 };
 
-} // namespace NSGKDBus
-
-#endif
+} // namespace GKDBUS::Types

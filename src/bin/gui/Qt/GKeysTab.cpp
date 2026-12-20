@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,17 +19,40 @@
  *
  */
 
+#include <cstdint>
+
 #include <new>
+#include <ostream>
+#include <stdexcept>
 #include <string>
+#include <string_view>
+#include <utility>
 
+#include <qtypes.h>
+#include <QAbstractItemModel>
 #include <QColor>
-#include <QVariant>
-#include <QLabel>
+#include <QComboBox>
+#include <QFrame>
 #include <QGroupBox>
-#include <QVBoxLayout>
 #include <QHBoxLayout>
+#include <QLabel>
+#include <QLineEdit>
+#include <QObject>
+#include <QOverload>
+#include <QPushButton>
+#include <QStandardItem>
 #include <QStandardItemModel>
+#include <QVBoxLayout>
+#include <QVariant>
+#include <QWidget>
+#include <Qt>
 
+#include "include/base.hpp"
+
+#include "lib/shared/glogik.hpp"
+#include "lib/utils/utils.hpp"
+
+#include "Tab.hpp"
 #include "GKeysTab.hpp"
 
 namespace GLogiK
@@ -37,16 +60,8 @@ namespace GLogiK
 
 using namespace NSGKUtils;
 
-const std::map<const MKeysID, c_str> GKeysTab::bankNames =
-{
-	{MKeysID::MKEY_M0, M_KEY_M0},
-	{MKeysID::MKEY_M1, M_KEY_M1},
-	{MKeysID::MKEY_M2, M_KEY_M2},
-	{MKeysID::MKEY_M3, M_KEY_M3},
-};
-
 GKeysTab::GKeysTab(
-	NSGKDBus::GKDBus* pDBus,
+	GKDBus* pDBus,
 	const QString & name)
 	:	Tab(pDBus),
 		_pKeysBoxLayout(nullptr),
@@ -91,7 +106,7 @@ const char* GKeysTab::getEventTypeString(const GKeyEventType eventType)
 }
 #endif
 
-void GKeysTab::buildTab(void)
+void GKeysTab::buildTab()
 {
 	GK_LOG_FUNC
 
@@ -222,7 +237,7 @@ void GKeysTab::updateAndRedrawTab(
 	this->setApplyButtonStatus(false);
 
 	/* exceptions can be thrown from QPushButton::clicked events
-	 * see newMButton() lambda in ::redrawTab()
+	 * see new_M_button() lambda in ::redrawTab()
 	 */
 	try
 	{
@@ -248,6 +263,8 @@ void GKeysTab::getGKeyEventParams(
 	bankID = _currentBankID;
 	GKeyID  = _currentGKeyID;
 	eventType = _newEventType;
+
+	using LIBShared::getGKeyName;
 
 	GKLog4(trace, "MBank: ", _currentBankID, "GKey: ", getGKeyName(GKeyID))
 	GKLog4(trace, "eventType: ", GKeysTab::getEventTypeString(eventType), "command: ", eventCommand)
@@ -283,7 +300,7 @@ void GKeysTab::updateApplyButtonStatus(const QString & newString)
 	this->setApplyButtonStatus( ! newString.isEmpty() );
 }
 
-QPushButton* GKeysTab::newBlankButton(void)
+QPushButton* GKeysTab::newBlankButton()
 {
 	QPushButton* button = new QPushButton("");
 
@@ -302,7 +319,10 @@ QPushButton* GKeysTab::newGKeyButton(
 {
 	GK_LOG_FUNC
 
-	const QString buttonText(getGKeyName(GKeyID).c_str());
+	using LIBShared::getGKeyName;
+
+	std::string_view sv = getGKeyName(GKeyID);
+	const QString buttonText( QString::fromUtf8(sv.data(), static_cast<qsizetype>(sv.size())) );
 
 	QPushButton* button = new QPushButton(buttonText);
 
@@ -327,7 +347,7 @@ QPushButton* GKeysTab::newGKeyButton(
 	return button;
 }
 
-void GKeysTab::clearInputsBoxHeaderLayout(void)
+void GKeysTab::clearInputsBoxHeaderLayout()
 {
 	GK_LOG_FUNC
 
@@ -347,7 +367,7 @@ void GKeysTab::clearInputsBoxHeaderLayout(void)
 	_GKeyEventTypeComboBox = nullptr;
 }
 
-void GKeysTab::clearInputsBoxBodyLayout(void)
+void GKeysTab::clearInputsBoxBodyLayout()
 {
 	GK_LOG_FUNC
 
@@ -362,7 +382,7 @@ void GKeysTab::clearInputsBoxBodyLayout(void)
 	_pCommandLineEdit = nullptr;
 }
 
-void GKeysTab::clearKeysBoxLayout(void)
+void GKeysTab::clearKeysBoxLayout()
 {
 	GK_LOG_FUNC
 
@@ -393,6 +413,8 @@ void GKeysTab::setGKeyEventParams(
 	_newEventType = eventType;
 	_currentGKeyID = GKeyID;
 
+	using LIBShared::getGKeyName;
+
 	GKLog4(trace, "MBank: ", _currentBankID, "GKey: ", getGKeyName(GKeyID))
 	GKLog4(trace, "eventType: ", GKeysTab::getEventTypeString(eventType), "command: ", eventCommand)
 
@@ -410,8 +432,12 @@ void GKeysTab::prepareCommandWidget(
 	_pCommandLineEdit->setClearButtonEnabled(true);
 	_pCommandLineEdit->setMaxLength(GKEY_COMMAND_LINE_STRING_MAX_LENGTH);
 
+	using LIBShared::getGKeyName;
+
+	std::string_view sv = getGKeyName(GKeyID);
+
 	QString cmdLabel("Command to run when pressing ");
-	cmdLabel += getGKeyName(GKeyID).c_str();
+	cmdLabel += QString::fromUtf8(sv.data(), static_cast<qsizetype>(sv.size()));
 	cmdLabel += ": ";
 
 	_pInputsBoxBodyLayout->addWidget( new QLabel(cmdLabel) );
@@ -440,7 +466,7 @@ void GKeysTab::updateInputsBox(
 		const GKeysEvent & event = bank.at(GKeyID);
 		const GKeyEventType eventType = event.getEventType();
 
-		uint8_t r, g, b = 0; device.getRGBBytes(r, g, b);
+		std::uint8_t r, g, b = 0; device.getRGBBytes(r, g, b);
 		const QColor color(r, g, b);
 		const QString colorName = color.name();
 		GKLog2(trace, "got color: ", colorName.toStdString())
@@ -523,7 +549,12 @@ void GKeysTab::updateInputsBox(
 
 		QObject::connect(
 			_GKeyEventTypeComboBox, QOverload<int>::of(&QComboBox::currentIndexChanged),
-			std::bind(&GKeysTab::switchGKeyEventType, this, device, GKeyID)
+			// lambda
+			[this, &device, GKeyID]()
+				-> void
+			{
+				this->switchGKeyEventType(device, GKeyID);
+			}
 		);
 	}
 	catch (const std::bad_alloc& e)
@@ -548,7 +579,8 @@ void GKeysTab::switchGKeyEventType(
 
 	try
 	{
-		auto getDataEventType = [] (const QVariant & itemData) -> const GKeyEventType
+		// lambda
+		auto get_data_event_type = [] (const QVariant & itemData) -> const GKeyEventType
 		{
 			bool ok = false;
 			const uint value = itemData.toUInt(&ok);
@@ -570,7 +602,8 @@ void GKeysTab::switchGKeyEventType(
 		const GKeysEvent & event = bank.at(GKeyID);
 		const QVariant data = _GKeyEventTypeComboBox->itemData(index).value<QVariant>();
 
-		auto getApplyButtonStatus = [&] () -> const bool
+		// lambda
+		auto get_apply_button_status = [&] () -> const bool
 		{
 			bool ret = false;
 
@@ -587,9 +620,9 @@ void GKeysTab::switchGKeyEventType(
 		};
 
 		/* prepare internal variables for potential click on ApplyButton */
-		this->setGKeyEventParams(event.getCommand(), getDataEventType(data), GKeyID);
+		this->setGKeyEventParams(event.getCommand(), get_data_event_type(data), GKeyID);
 
-		this->setApplyButtonStatus( getApplyButtonStatus() );
+		this->setApplyButtonStatus( get_apply_button_status() );
 
 		/* -- -- -- */
 
@@ -618,14 +651,15 @@ void GKeysTab::redrawTab(const DeviceProperties & device)
 
 	const unsigned short keysPerLine = 3;	// TODO
 
-	uint8_t r, g, b = 0; device.getRGBBytes(r, g, b);
+	std::uint8_t r, g, b = 0; device.getRGBBytes(r, g, b);
 	const QColor color(r, g, b);
 	const QString colorName = color.name();
 	GKLog2(trace, "got color: ", colorName.toStdString())
 
 	/* -- -- -- */
 
-	auto nextLayoutName = [&layoutNum] () -> const QString
+	// lambda
+	auto next_layout_name = [&layoutNum] () -> const QString
 	{
 		QString layoutName("hBox ");
 		layoutName += std::to_string(layoutNum).c_str();
@@ -633,7 +667,8 @@ void GKeysTab::redrawTab(const DeviceProperties & device)
 		return layoutName;
 	};
 
-	auto newMButton = [this, &device] (
+	// lambda
+	auto new_M_button = [this, &device] (
 			const MKeysID & bankID,
 			const QString & keyName) -> QPushButton*
 	{
@@ -649,7 +684,12 @@ void GKeysTab::redrawTab(const DeviceProperties & device)
 
 		QObject::connect(
 			button, &QPushButton::clicked,
-			std::bind(&GKeysTab::updateAndRedrawTab, this, device, bankID)
+			// lambda
+			[this, &device, bankID]()
+				-> void
+			{
+				this->updateAndRedrawTab(device, bankID);
+			}
 		);
 		_buttonsSignalsToClear.push_back(button);
 
@@ -657,7 +697,8 @@ void GKeysTab::redrawTab(const DeviceProperties & device)
 		return button;
 	};
 
-	auto newGButton = [this, &device, &colorName] (mBank_type::const_iterator & it) -> QPushButton*
+	// lambda
+	auto new_G_button = [this, &device, &colorName] (mBank_type::const_iterator & it) -> QPushButton*
 	{
 		const GKeysID GKeyID = it->first;
 		const GKeyEventType eventType = (it->second).getEventType();
@@ -665,54 +706,58 @@ void GKeysTab::redrawTab(const DeviceProperties & device)
 		QPushButton* button = this->newGKeyButton(GKeyID, eventType, colorName);
 		QObject::connect(
 			button, &QPushButton::clicked,
-			std::bind(&GKeysTab::updateInputsBox, this, device, GKeyID)
+			// lambda
+			[this, &device, GKeyID]()
+				-> void
+			{
+				this->updateInputsBox(device, GKeyID);
+			}
 		);
 		_buttonsSignalsToClear.push_back(button);
 		return button;
 	};
 
-	auto newBanksLayout = [&nextLayoutName, &newMButton] (
+	// lambda
+	auto new_banks_layout = [&next_layout_name, &new_M_button] (
 		const std::vector<MKeysID> & banks ) -> QHBoxLayout*
 	{
 		QHBoxLayout* hBox = new QHBoxLayout();
 
-		hBox->setObjectName( nextLayoutName() );
+		hBox->setObjectName( next_layout_name() );
 		GKLog2(trace, "allocated QHBoxLayout ", hBox->objectName().toStdString())
 
-		try
+		for(const auto & id : banks)
 		{
-			for(const auto & id : banks)
-			{
-				if(id == MKeysID::MKEY_M0)
-					continue; // skip virtual M0 key
+			if(id == MKeysID::MKEY_M0)
+				continue; // skip virtual M0 key
 
-				auto n = bankNames.at(id);
-				hBox->addWidget( newMButton( id, n ) );
-				GKLog2(trace, "allocated M-key bank button: ", n)
-			}
-		}
-		catch (const std::out_of_range& oor)
-		{
-			throw GLogiKExcept("newBanksLayout: id not found");
+			using LIBShared::getMKeyName;
+
+			std::string_view sv = getMKeyName(id);
+			const QString name( QString::fromUtf8(sv.data(), static_cast<qsizetype>(sv.size())) );
+
+			hBox->addWidget( new_M_button( id, name ) );
+			GKLog2(trace, "allocated M-key bank button: ", name.toStdString())
 		}
 
 		return hBox;
 	};
 
-	auto newGKeysLayout = [&nextLayoutName, &newGButton] (
+	// lambda
+	auto new_GKeys_layout = [&next_layout_name, &new_G_button] (
 		mBank_type::const_iterator & it1,
 		mBank_type::const_iterator & it2,
 		mBank_type::const_iterator & it3) -> QHBoxLayout*
 	{
 		QHBoxLayout* hBox = new QHBoxLayout();
 
-		hBox->setObjectName( nextLayoutName() );
+		hBox->setObjectName( next_layout_name() );
 
 		GKLog2(trace, "allocated QHBoxLayout ", hBox->objectName().toStdString())
 
-		hBox->addWidget( newGButton(it1) );
-		hBox->addWidget( newGButton(it2) );
-		hBox->addWidget( newGButton(it3) );
+		hBox->addWidget( new_G_button(it1) );
+		hBox->addWidget( new_G_button(it2) );
+		hBox->addWidget( new_G_button(it3) );
 
 		return hBox;
 	};
@@ -758,10 +803,12 @@ void GKeysTab::redrawTab(const DeviceProperties & device)
 			}
 		}
 
-		//for(const auto & GMacroPair : bank)
+		////  const auto & [GKeysID, GKeysEvent]
+		//for(const auto & [GKey, event] : bank)
 		//{
-		//	LOG(trace)	<< "key|size: " << getGKeyName(GMacroPair.first)
-		//				<< "|" << (GMacroPair.second).size();
+		//	using LIBShared::getGKeyName;
+		//	LOG(trace)	<< "key|size: " << getGKeyName(GKey)
+		//				<< "|" << event.getMacro().size();
 		//}
 
 		if( (bank.size() % keysPerLine) != 0 )
@@ -782,7 +829,7 @@ void GKeysTab::redrawTab(const DeviceProperties & device)
 					ids.push_back(bankID);
 				}
 
-				_pKeysBoxLayout->addLayout( newBanksLayout(ids) );
+				_pKeysBoxLayout->addLayout( new_banks_layout(ids) );
 			}
 
 			_pKeysBoxLayout->addSpacing(10);
@@ -804,7 +851,7 @@ void GKeysTab::redrawTab(const DeviceProperties & device)
 					throw GLogiKExcept("wrong third G-Key");
 
 				_pKeysBoxLayout->addLayout(
-					newGKeysLayout(it1, it2, it3)
+					new_GKeys_layout(it1, it2, it3)
 				);
 
 				if((++c % 2) == 0)

@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,20 +19,34 @@
  *
  */
 
-#include <QStringList>
-#include <QVBoxLayout>
-#include <QHBoxLayout>
-#include <QFrame>
-#include <QScrollArea>
-#include <QHeaderView>
-#include <QTableWidgetItem>
+#include <new>
+#include <vector>
+
+#include <qdebug.h>
+#include <qtversionchecks.h>
+#include <qtypes.h>
+#include <QAbstractItemView>
 #include <QCheckBox>
+#include <QFrame>
+#include <QHeaderView>
+#include <QHBoxLayout>
+#include <QList>
+#include <QObject>
+#include <QScrollArea>
+#include <QStringList>
+#include <QTableWidget>
+#include <QTableWidgetItem>
+#include <QVariant>
+#include <QVBoxLayout>
+#include <QWidget>
+#include <Qt>
 
 #include "lib/shared/glogik.hpp"
 #include "lib/utils/utils.hpp"
 
 #include "include/LCDPP.hpp"
 
+#include "Tab.hpp"
 #include "LCDPluginsTab.hpp"
 
 namespace GLogiK
@@ -41,7 +55,7 @@ namespace GLogiK
 using namespace NSGKUtils;
 
 LCDPluginsTab::LCDPluginsTab(
-	NSGKDBus::GKDBus* pDBus,
+	GKDBus* pDBus,
 	const QString & name)
 	:	Tab(pDBus),
 		_LCDPluginsMask(0),
@@ -55,7 +69,7 @@ LCDPluginsTab::~LCDPluginsTab()
 {
 }
 
-void LCDPluginsTab::buildTab(void)
+void LCDPluginsTab::buildTab()
 {
 	GK_LOG_FUNC
 
@@ -146,15 +160,15 @@ void LCDPluginsTab::updateTab(
 	_pPluginsTable->clearContents();
 
 	/* same method name as in daemon */
-	const std::string remoteMethod(GK_DBUS_DAEMON_METHOD_GET_DEVICE_LCD_PLUGINS_PROPERTIES);
+	const std::string remoteMethod(LIBShared::GK_DBUS_DAEMON_METHOD_GET_DEVICE_LCD_PLUGINS_PROPERTIES);
 	try
 	{
 		_pDBus->initializeRemoteMethodCall(
 			_sessionBus,
-			GLOGIK_DESKTOP_SERVICE_DBUS_BUS_CONNECTION_NAME,
-			GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_OBJECT_PATH,
-			GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_INTERFACE,
-			remoteMethod.c_str()
+			LIBShared::GLOGIK_DESKTOP_SERVICE_DBUS_BUS_CONNECTION_NAME,
+			LIBShared::GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_OBJECT_PATH,
+			LIBShared::GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_INTERFACE,
+			remoteMethod
 		);
 		_pDBus->appendStringToRemoteMethodCall(devID);
 		_pDBus->appendStringToRemoteMethodCall("reserved");
@@ -166,7 +180,7 @@ void LCDPluginsTab::updateTab(
 			_pDBus->waitForRemoteMethodCallReply();
 			const LCDPPArray_type array = _pDBus->getNextLCDPPArrayArgument();
 
-			_pPluginsTable->setRowCount( array.size() );
+			_pPluginsTable->setRowCount( static_cast<int>(array.size()) );
 
 			int c = 0;
 			_LCDPluginsMask = device.getLCDPluginsMask1();
@@ -239,14 +253,14 @@ void LCDPluginsTab::updateTab(
 	}
 }
 
-const uint64_t LCDPluginsTab::getAndSetNewLCDPluginsMask(void)
+std::uint64_t LCDPluginsTab::getAndSetNewLCDPluginsMask()
 {
 	 _LCDPluginsMask = _newLCDPluginsMask;
 	_pApplyButton->setEnabled( !(_LCDPluginsMask == _newLCDPluginsMask) );
 	return _newLCDPluginsMask;
 }
 
-void LCDPluginsTab::toggleCheckbox(int row, int column)
+void LCDPluginsTab::toggleCheckbox(const int row, const int column)
 {
 	GK_LOG_FUNC
 
@@ -262,7 +276,7 @@ void LCDPluginsTab::toggleCheckbox(int row, int column)
 	}
 }
 
-void LCDPluginsTab::updateNewLCDPluginsMask(int checkboxState)
+void LCDPluginsTab::updateNewLCDPluginsMask(const int checkboxState)
 {
 	GK_LOG_FUNC
 
@@ -275,7 +289,7 @@ void LCDPluginsTab::updateNewLCDPluginsMask(int checkboxState)
 		const qulonglong id = value.toULongLong(&converted);
 		if( converted and id > 0 )
 		{
-			const uint64_t pluginID(id);
+			const std::uint64_t pluginID(id);
 			if( checkboxState == Qt::Checked )
 				_newLCDPluginsMask |= pluginID;
 			else if( checkboxState == Qt::Unchecked )

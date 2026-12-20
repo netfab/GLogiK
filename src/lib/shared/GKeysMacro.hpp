@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,24 +19,26 @@
  *
  */
 
-#ifndef SRC_LIB_SHARED_GKEYS_MACRO_HPP_
-#define SRC_LIB_SHARED_GKEYS_MACRO_HPP_
+#pragma once
+
+#include <cstddef>
 
 #include <vector>
 
 #include "include/base.hpp"
 
-namespace GLogiK
+namespace LIBShared
 {
 
 class GKeysMacro
 {
-	public:
-		static const macro_type emptyMacro;
+	private:
+		using macro_type = GLogiK::macro_type;
+		using KeyEvent = GLogiK::KeyEvent;
 
 	protected:
-		GKeysMacro(void) = default;
-		~GKeysMacro(void) = default;
+		GKeysMacro() = default;
+		~GKeysMacro() = default;
 
 		void checkMacro(macro_type & macro);
 
@@ -45,17 +47,17 @@ class GKeysMacro
 		{
 			public:
 				MacroEvent(
-					const GLogiK::KeyEvent & k,
-					const unsigned int i)
+					const KeyEvent & k,
+					const std::size_t i)
 						:	key(k), index(i)
 				{
 				}
 
-				GLogiK::KeyEvent key;
-				unsigned int index;
+				KeyEvent key;
+				std::size_t index;
 
 			private:
-				MacroEvent(void) = delete;
+				MacroEvent() = delete;
 		};
 
 		void fillInVectors(
@@ -75,6 +77,4 @@ class GKeysMacro
 		);
 };
 
-} // namespace GLogiK
-
-#endif
+} // namespace LIBShared

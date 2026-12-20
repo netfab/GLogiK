@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,8 +19,7 @@
  *
  */
 
-#ifndef SRC_LIB_UTILS_FUNCTIONS_HPP_
-#define SRC_LIB_UTILS_FUNCTIONS_HPP_
+#pragma once
 
 #if !defined (UTILS_INSIDE_UTILS_H) && !defined (UTILS_COMPILATION)
 #error "Only "utils/utils.hpp" can be included directly, this file may disappear or change contents."
@@ -28,46 +27,43 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <chrono>
 
 namespace NSGKUtils
 {
 
-const std::string toString(const char* s);
-const std::wstring toWString(const wchar_t* s);
+std::string toString(const char* s);
+std::wstring toWString(const wchar_t* s);
 
-const std::string getErrnoString(const int errnum);
+std::string getErrnoString(int errnum);
 
-constexpr int toInt(const uint8_t c) noexcept
+constexpr int toInt(std::int8_t c) noexcept
 {
 	return static_cast<int>(c);
 }
 
-constexpr unsigned int toUInt(const uint8_t c) noexcept
+constexpr int toInt(std::uint8_t c) noexcept
+{
+	return static_cast<int>(c);
+}
+
+constexpr unsigned int toUInt(std::uint8_t c) noexcept
 {
 	return static_cast<unsigned int>(c);
 }
 
-const unsigned int toUInt(const std::string & s);
-const unsigned short toUShort(
-	const std::string & s,
-	int base = 10
-);
+std::uint8_t toUInt8(std::string_view s, int base = 10);
+std::uint16_t toUInt16(std::string_view s, int base = 10);
+//std::uint32_t toUInt32(std::string_view s, int base = 10);
+std::uint64_t toUInt64(std::string_view s, int base = 10);
 
-const unsigned long toUL(
-	const std::string & s,
-	int base = 10
-);
-const unsigned long long toULL(const std::string & s);
-
-const std::string getHexRGB(
-	const uint8_t red,
-	const uint8_t green,
-	const uint8_t blue
+std::string getHexRGB(
+	std::uint8_t red,
+	std::uint8_t green,
+	std::uint8_t blue
 );
 
 void yield_for(std::chrono::microseconds us);
 
 } // namespace NSGKUtils
-
-#endif

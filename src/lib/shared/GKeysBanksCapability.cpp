@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,28 +19,30 @@
  *
  */
 
+#include <map>
 #include <stdexcept>
+#include <string>
 #include <utility>
+#include <vector>
 
 #include "lib/utils/utils.hpp"
 
 #include "glogik.hpp"
 #include "GKeysBanksCapability.hpp"
-#include "GKeysMacro.hpp"
 
-namespace GLogiK
+namespace LIBShared
 {
 
 using namespace NSGKUtils;
 
-const banksMap_type GKeysBanksCapability::emptyGKeysBanks = {};
+const GLogiK::banksMap_type GKeysBanksCapability::emptyGKeysBanks = {};
 
-GKeysBanksCapability::GKeysBanksCapability(void)
+GKeysBanksCapability::GKeysBanksCapability()
 	:	_currentBankID(MKeysID::MKEY_M0)
 {
 }
 
-GKeysBanksCapability::~GKeysBanksCapability(void)
+GKeysBanksCapability::~GKeysBanksCapability()
 {
 }
 
@@ -61,60 +63,46 @@ void GKeysBanksCapability::initBanks(
 	MKeysIDArray_type MKeysIDArr(MKeysIDArray);
 	MKeysIDArr.emplace(MKeysIDArr.begin(), MKeysID::MKEY_M0);
 
-	for(const MKeysID & id : MKeysIDArr)
+	for(const MKeysID & bankID : MKeysIDArr)
 	{
 		try
 		{
 			{
-				/* XXX - c++17 structured bindings */
-				typedef std::pair<banksMap_type::iterator, bool> bankInsRet;
-				bankInsRet ret = _GKeysBanks.insert( std::pair<const MKeysID, mBank_type>(id, {}) );
-				if( ! ret.second )
+				using mBank_type = GLogiK::mBank_type;
+				const auto [iter, success] = _GKeysBanks.insert( {bankID, mBank_type{}} );
+				if(! success)
 					throw GLogiKExcept("bank insert failure");
 			}
 
-			unsigned short insertedKeys = 0;
-
-			for(const auto & keyID : GKeysIDArray)
+			for(const auto & GKeyID : GKeysIDArray)
 			{
-				/* XXX - c++17 structured bindings */
-				typedef std::pair<mBank_type::iterator, bool> keyInsRet;
-
-				auto insertStatus = [&insertedKeys] (const keyInsRet & r) -> void
+				using GKeysEvent = GLogiK::GKeysEvent;
+				const auto [iter, success] = _GKeysBanks[bankID].try_emplace(GKeyID, GKeysEvent{});
+				if(! success)
 				{
-					if(r.second)
-					{
-						insertedKeys++;
-						//GKLog2(trace, "inserted key: ", getGKeyName(r.first->first))
-					}
-					else
-					{
-						LOG(error) << "failed to insert key: " << getGKeyName(r.first->first);
-					}
-				};
-
-				keyInsRet insKey = _GKeysBanks[id].insert(
-					std::pair<GKeysID, GKeysEvent>( keyID, GKeysMacro::emptyMacro )
-				);
-
-				insertStatus(insKey);
+					LOG(error) << "failed to insert key: " << getGKeyName(GKeyID);
+				}
 			}
 
-			GKLog4(trace, "bank id: ", id, "number of initialized G-Keys: ", insertedKeys)
+			GKLog4(trace,
+				"bank: ", getMKeyName(bankID),
+				"number of initialized G-Keys: ", _GKeysBanks[bankID].size()
+			)
 		}
 		catch(const GLogiKExcept & e)
 		{
-			LOG(error) << "bank id: " << id << " - failed to initialize: " << e.what();
+			LOG(error)	<< "bank: " << getMKeyName(bankID)
+						<< " - failed to initialize: " << e.what();
 		}
 	}
 }
 
-banksMap_type & GKeysBanksCapability::getBanks(void)
+auto GKeysBanksCapability::getBanks() -> banksMap_type &
 {
 	return _GKeysBanks;
 }
 
-const banksMap_type & GKeysBanksCapability::getBanks(void) const
+auto GKeysBanksCapability::getBanks() const -> const banksMap_type &
 {
 	return _GKeysBanks;
 }
@@ -128,7 +116,7 @@ void GKeysBanksCapability::setBanks(const banksMap_type & GKeysBanks)
 	_GKeysBanks = GKeysBanks;
 }
 
-void GKeysBanksCapability::checkBanksKeys(void) noexcept
+void GKeysBanksCapability::checkBanksKeys() noexcept
 {
 	for(auto bankIt = _GKeysBanks.begin(); bankIt != _GKeysBanks.end();)
 	{
@@ -155,12 +143,14 @@ void GKeysBanksCapability::checkBanksKeys(void) noexcept
 		{
 			try
 			{
-				if(it->first == GKeyID_INV)
+				using GKeysID = GLogiK::GKeysID;
+
+				if(it->first == GKeysID::GKEY_INVALID)
 					throw GLogiKExcept("invalid value");
 
-				const uint8_t id = toEnumType(it->first);
+				const std::uint8_t id = toEnumType(it->first);
 
-				if(id > GLogiK::GKeyID_MAX)
+				if(id > GKeysID::GKEY_MAX)
 					throw GLogiKExcept("wrong GKeyID value");
 
 				//GKLog2(trace, "checked GKeyID: ", getGKeyName(it->first))
@@ -177,7 +167,7 @@ void GKeysBanksCapability::checkBanksKeys(void) noexcept
 	}
 }
 
-void GKeysBanksCapability::setCurrentBankID(MKeysID bankID)
+void GKeysBanksCapability::setCurrentBankID(const MKeysID bankID)
 {
 	GK_LOG_FUNC
 
@@ -186,20 +176,22 @@ void GKeysBanksCapability::setCurrentBankID(MKeysID bankID)
 	_currentBankID = bankID;
 }
 
-const MKeysID GKeysBanksCapability::getCurrentBankID(void) const
+auto GKeysBanksCapability::getCurrentBankID() const -> MKeysID
 {
 	return _currentBankID;
 }
 
 void GKeysBanksCapability::resetBank(const MKeysID bankID)
 {
+	using GKeyEventType = GLogiK::GKeyEventType;
+
 	try
 	{
-		for(auto & keyEventPair : _GKeysBanks.at(bankID))
+		//  auto & [GKeysID, GKeysEvent]
+		for(auto & [GKeyID, GKeyEvent] : _GKeysBanks.at(bankID))
 		{
-			GKeysEvent & event = keyEventPair.second;
-			event.clearMacro();
-			event.setEventType(GKeyEventType::GKEY_INACTIVE);
+			GKeyEvent.clearMacro();
+			GKeyEvent.setEventType(GKeyEventType::GKEY_INACTIVE);
 			// FIXME reset command ?
 		}
 	}
@@ -210,9 +202,9 @@ void GKeysBanksCapability::resetBank(const MKeysID bankID)
 	}
 }
 
-const MKeysID GKeysBanksCapability::getBankID(const uint8_t num) const
+auto GKeysBanksCapability::getBankID(const std::uint8_t num) const -> MKeysID
 {
-	if(num > GLogiK::MKeyID_MAX)
+	if(num > MKeysID::MKEY_MAX)
 		throw GLogiKExcept("wrong bankID value");
 
 	const MKeysID id = static_cast<MKeysID>(num);
@@ -220,5 +212,5 @@ const MKeysID GKeysBanksCapability::getBankID(const uint8_t num) const
 	return id;
 }
 
-} // namespace GLogiK
+} // namespace LIBShared
 

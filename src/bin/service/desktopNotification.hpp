@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,12 +19,11 @@
  *
  */
 
-#ifndef SRC_BIN_SERVICE_DESKTOP_NOTIFICATION_HPP_
-#define SRC_BIN_SERVICE_DESKTOP_NOTIFICATION_HPP_
+#pragma once
+
+#include "config.h"
 
 #include <string>
-
-#include <config.h>
 
 #if HAVE_LIBNOTIFY
 #include <libnotify/notify.h>
@@ -38,13 +37,13 @@ namespace GLogiK
 class desktopNotification
 {
 	public:
-		desktopNotification(void);
+		desktopNotification();
 		desktopNotification(
 			const std::string & summary,
 			const std::string & body,
 			const std::string & icon
 		);
-		~desktopNotification(void);
+		~desktopNotification();
 
 	protected:
 
@@ -58,9 +57,7 @@ class desktopNotification
 			const std::string & body,
 			const std::string & icon
 		);
-		void show(void);
+		void show();
 };
 
 } // namespace GLogiK
-
-#endif

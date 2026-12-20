@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,8 +19,12 @@
  *
  */
 
-#ifndef SRC_LIB_DBUS_MSG_GKDBUS_BROADCAST_SIGNAL_HPP_
-#define SRC_LIB_DBUS_MSG_GKDBUS_BROADCAST_SIGNAL_HPP_
+#pragma once
+
+#include <cstdint>
+
+#include <string>
+#include <vector>
 
 #include <dbus/dbus.h>
 
@@ -30,7 +34,7 @@
 
 #include "GKDBusMessage.hpp"
 
-namespace NSGKDBus
+namespace GKDBUS::Messages
 {
 
 class GKDBusBroadcastSignal : public GKDBusMessage
@@ -38,10 +42,10 @@ class GKDBusBroadcastSignal : public GKDBusMessage
 	public:
 		GKDBusBroadcastSignal(
 			DBusConnection* const connection,	/* connection to send the signal on */
-			const char* destination,	/* destination, if NULL, broadcast */
-			const char* objectPath,		/* the path to the object emitting the signal */
-			const char* interface,		/* interface the signal is emitted from */
-			const char* signal			/* name of signal */
+			const std::string & destination,	/* destination, if NULL, broadcast */
+			const std::string & objectPath,		/* the path to the object emitting the signal */
+			const std::string & interface,		/* interface the signal is emitted from */
+			const std::string & signal			/* name of signal */
 		);
 		~GKDBusBroadcastSignal();
 
@@ -52,24 +56,27 @@ class GKDBusBroadcastSignal : public GKDBusMessage
 
 class GKDBusMessageBroadcastSignal
 {
+	private:
+		using BusConnection = GKDBUS::BusConnection;
+
 	public:
 		void initializeBroadcastSignal(
 			BusConnection wantedConnection,
-			const char* objectPath,
-			const char* interface,
-			const char* signal
+			const std::string & objectPath,
+			const std::string & interface,
+			const std::string & signal
 		);
 
 		void appendStringToBroadcastSignal(const std::string & value);
-		void appendUInt8ToBroadcastSignal(const uint8_t value);
-		void appendUInt16ToBroadcastSignal(const uint16_t value);
-		void appendGKeysIDToBroadcastSignal(const GLogiK::GKeysID keyID);
-		void appendMKeysIDToBroadcastSignal(const GLogiK::MKeysID bankID);
+		void appendUInt8ToBroadcastSignal(std::uint8_t value);
+		void appendUInt16ToBroadcastSignal(std::uint16_t value);
+		void appendGKeysIDToBroadcastSignal(GLogiK::GKeysID keyID);
+		void appendMKeysIDToBroadcastSignal(GLogiK::MKeysID bankID);
 		void appendStringArrayToBroadcastSignal(const std::vector<std::string> & list);
 		void appendMacroToBroadcastSignal(const GLogiK::macro_type & macro);
 
-		void sendBroadcastSignal(void);
-		void abandonBroadcastSignal(void);
+		void sendBroadcastSignal();
+		void abandonBroadcastSignal();
 
 	protected:
 		GKDBusMessageBroadcastSignal();
@@ -77,9 +84,9 @@ class GKDBusMessageBroadcastSignal
 
 		void initializeBroadcastSignal(
 			DBusConnection* const connection,
-			const char* objectPath,
-			const char* interface,
-			const char* signal
+			const std::string & objectPath,
+			const std::string & interface,
+			const std::string & signal
 		);
 
 	private:
@@ -88,7 +95,4 @@ class GKDBusMessageBroadcastSignal
 		virtual DBusConnection* const getDBusConnection(BusConnection wantedConnection) const = 0;
 };
 
-} // namespace NSGKDBus
-
-#endif
-
+} // namespace GKDBUS::Messages

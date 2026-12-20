@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -21,8 +21,11 @@
 
 #include <string>
 
+#include <QFrame>
+#include <QLayout>
 #include <QLayoutItem>
-#include <QSpacerItem>
+#include <QPushButton>
+#include <QString>
 
 #include "lib/utils/utils.hpp"
 
@@ -33,12 +36,12 @@ namespace GLogiK
 
 using namespace NSGKUtils;
 
-const QPushButton* Tab::getApplyButton(void) const
+QPushButton* Tab::getApplyButton() const
 {
-	return _pApplyButton;
+	return static_cast<QPushButton*>(_pApplyButton);
 }
 
-QFrame* Tab::getHLine(void)
+QFrame* Tab::getHLine()
 {
 	GK_LOG_FUNC
 
@@ -50,7 +53,7 @@ QFrame* Tab::getHLine(void)
 	return line;
 }
 
-QFrame* Tab::getVLine(void)
+QFrame* Tab::getVLine()
 {
 	GK_LOG_FUNC
 
@@ -62,7 +65,7 @@ QFrame* Tab::getVLine(void)
 	return line;
 }
 
-void Tab::prepareApplyButton(void)
+void Tab::prepareApplyButton()
 {
 	GK_LOG_FUNC
 

@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,15 +19,25 @@
  *
  */
 
-#include <algorithm>
+#include "config.h"
 
+#include <cstdint>
+
+#include <algorithm>
+#include <type_traits>
+
+#include <dbus/dbus-protocol.h> // DBUS_TYPE_* friends
 #include <dbus/dbus.h>
 
 #include "lib/utils/utils.hpp"
 
+#include "ArgBase.hpp"  // ArgBase
+#include "TypeBase.hpp" // TypeBase
+#include "uint64.hpp"   // ArgUInt64
+
 #include "stringArray.hpp"
 
-namespace NSGKDBus
+namespace GKDBUS::Types
 {
 
 using namespace NSGKUtils;
@@ -72,11 +82,11 @@ void TypeStringArray::appendStringArray(const std::vector<std::string> & stringA
 #endif
 }
 
-const std::vector<std::string> ArgStringArray::getNextStringArray(void)
+std::vector<std::string> ArgStringArray::getNextStringArray()
 {
 	GK_LOG_FUNC
 
-	const uint64_t size = ArgUInt64::getNextUInt64Argument();
+	const std::uint64_t size = ArgUInt64::getNextUInt64Argument();
 	std::vector<std::string> ret;
 
 	if(size > 0)
@@ -88,7 +98,8 @@ const std::vector<std::string> ArgStringArray::getNextStringArray(void)
 			throw GLogiKExcept("wrong string array size");
 		}
 
-		ret.assign(x.end() - size, x.end());
+		using difference_type = std::remove_reference_t<decltype(x)>::difference_type;
+		ret.assign(x.end() -  static_cast<difference_type>(size), x.end());
 		x.resize(x.size() - size);
 
 		if( ! ret.empty() )
@@ -100,5 +111,5 @@ const std::vector<std::string> ArgStringArray::getNextStringArray(void)
 	return ret;
 }
 
-} // namespace NSGKDBus
+} // namespace GKDBUS::Types
 

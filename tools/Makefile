@@ -11,24 +11,27 @@ PREFIX_DIR=$(PREFIX_DEV_DIR)/GLogiK
 WANTED_QT ?= QT6
 
 ifeq ($(WANTED_QT),QT5)
+$(error dropped Qt5 support)
 QT_BIN_DIR=/usr/lib64/qt5/bin
-QT_OPTS=--enable-qt5 --disable-qt6
+QT_OPTS=--enable-qt5 --enable-systray --disable-qt6
 else
 ifeq ($(WANTED_QT),QT6)
 QT_BIN_DIR=/usr/lib64/qt6/bin
-QT_OPTS=--disable-qt5 --enable-qt6
+QT_LIBEXEC_DIR=/usr/lib64/qt6/libexec
+#QT_OPTS=--disable-qt5 --enable-systray --enable-qt6
+QT_OPTS=--enable-systray --enable-qt6
 else
 $(error wrong Qt version)
 endif
 endif
 
-export PATH:=${QT_BIN_DIR}:${PATH}
+export PATH:=${QT_LIBEXEC_DIR}:${QT_BIN_DIR}:${PATH}
 # --
 
 # --
 # enable ccache
 export PATH:=/usr/lib/ccache/bin:${PATH}
-export CCACHE_DIR:=/var/tmp/devccache
+export CCACHE_DIR:=/worktemp/ccache/devccache
 
 # --
 LANG=C

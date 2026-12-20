@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,8 +19,7 @@
  *
  */
 
-#ifndef SRC_BIN_SERVICE_INIT_LOG_HPP_
-#define SRC_BIN_SERVICE_INIT_LOG_HPP_
+#pragma once
 
 #include <string>
 
@@ -34,8 +33,8 @@ namespace GLogiK
 class InitLog
 {
 	public:
-		InitLog(const int& argc, char *argv[]);
-		~InitLog(void);
+		InitLog(int argc, char *argv[]);
+		~InitLog();
 
 		const bool getBooleanOption(const std::string & optstr) const;
 
@@ -43,9 +42,7 @@ class InitLog
 	private:
 		po::variables_map _vm;
 
-		void parseCommandLine(const int& argc, char *argv[]);
+		void parseCommandLine(int argc, char *argv[]);
 };
 
 } // namespace GLogiK
-
-#endif

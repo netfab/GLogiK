@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,11 +19,11 @@
  *
  */
 
-#ifndef SRC_BIN_GUI_QT_ABOUT_DIALOG_TAB_HPP_
-#define SRC_BIN_GUI_QT_ABOUT_DIALOG_TAB_HPP_
+#pragma once
 
-#include <QFrame>
 #include <QWidget>
+
+class QFrame;
 
 namespace GLogiK
 {
@@ -32,17 +32,15 @@ class AboutDialogTab
 	:	public QWidget
 {
 	public:
-		AboutDialogTab(void) = default;
-		virtual ~AboutDialogTab(void) = default;
+		AboutDialogTab() = default;
+		virtual ~AboutDialogTab() = default;
 
-		virtual void buildTab(void) = 0;
+		virtual void buildTab() = 0;
 
-		QFrame* getHLine(void);
+		QFrame* getHLine();
 
 	protected:
 	private:
 };
 
 } // namespace GLogiK
-
-#endif

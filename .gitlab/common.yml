@@ -1,0 +1,47 @@
+
+image: ghcr.io/netfab/debian-testing-slim-forky:2026-10-v1
+
+stages:
+  - build
+
+# --
+
+variables:
+  CPP_ARGS: >-
+    -pipe
+    -U_FORTIFY_SOURCE
+    -D_FORTIFY_SOURCE=2
+    -Wformat=2
+    -Wfatal-errors
+    -Wconversion
+
+.build_common:
+  stage: build
+
+  # automatically exported in environment
+  parallel:
+    matrix:
+      - CC: gcc-16
+        CXX: g++-16
+      - CC: clang
+        CXX: clang++
+
+  before_script:
+    - apt-get update
+    - apt list --upgradable
+
+  script:
+    - 'echo "Compiler = ${CC} / ${CXX}"'
+    - >
+      meson setup ${BUILD_DIR}-${CXX}
+      -Doptimization=2
+      -Dcpp_args="${CPP_ARGS}"
+      -Dwerror=true
+      -Db_asneeded=true
+      ${MESON_OPTIONS}
+    - meson compile -C ${BUILD_DIR}-${CXX}
+
+#  artifacts:
+#    expire_in: 1 week
+#    paths:
+#      - ${BUILD_DIR}/

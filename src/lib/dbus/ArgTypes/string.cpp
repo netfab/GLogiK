@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,11 +19,24 @@
  *
  */
 
+#include "config.h"
+
+#include <cstdint>
+
+#include <vector>
+
+#include <dbus/dbus-protocol.h> // DBUS_TYPE_* friends
+#include <dbus/dbus.h>
+
 #include "lib/utils/utils.hpp"
+
+#include "ArgBase.hpp"  // ArgBase
+#include "TypeBase.hpp" // TypeBase
+#include "uint64.hpp"   // ArgUInt64
 
 #include "string.hpp"
 
-namespace NSGKDBus
+namespace GKDBUS::Types
 {
 
 using namespace NSGKUtils;
@@ -70,7 +83,7 @@ void TypeString::appendString(
 
 thread_local std::string ArgString::currentString("");
 
-const std::string & ArgString::getNextStringArgument(void)
+const std::string & ArgString::getNextStringArgument()
 {
 	GK_LOG_FUNC
 
@@ -79,7 +92,7 @@ const std::string & ArgString::getNextStringArgument(void)
 	/* ability to send empty strings,
 	 * see ArgBase::decodeArgumentFromIterator()
 	 * in ArgTypes/ArgBase.cpp */
-	const uint64_t size = ArgUInt64::getNextUInt64Argument();
+	const std::uint64_t size = ArgUInt64::getNextUInt64Argument();
 
 	if( size != 0 )
 	{
@@ -101,4 +114,4 @@ const std::string & ArgString::getNextStringArgument(void)
 	return ArgString::currentString;
 }
 
-} // namespace NSGKDBus
+} // namespace GKDBUS::Types

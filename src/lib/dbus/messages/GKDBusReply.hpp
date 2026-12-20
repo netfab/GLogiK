@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,8 +19,9 @@
  *
  */
 
-#ifndef SRC_LIB_DBUS_MSG_GKDBUS_REPLY_HPP_
-#define SRC_LIB_DBUS_MSG_GKDBUS_REPLY_HPP_
+#pragma once
+
+#include <cstdint>
 
 #include <string>
 #include <vector>
@@ -28,6 +29,7 @@
 #include <dbus/dbus.h>
 
 #include "include/base.hpp"
+#include "include/DepsMap.hpp"
 #include "include/LCDPP.hpp"
 
 #include "GKDBusMessage.hpp"
@@ -35,7 +37,7 @@
 #include "lib/dbus/ArgTypes/string.hpp"
 #include "lib/dbus/ArgTypes/uint64.hpp"
 
-namespace NSGKDBus
+namespace GKDBUS::Messages
 {
 
 class GKDBusReply
@@ -55,8 +57,8 @@ class GKDBusReply
 };
 
 class GKDBusMessageReply
-	:	virtual private ArgString,
-		virtual private ArgUInt64
+	:	virtual protected Types::ArgString,
+		virtual private Types::ArgUInt64
 {
 	public:
 
@@ -69,7 +71,7 @@ class GKDBusMessageReply
 			DBusMessage* message
 		);
 
-		void appendBooleanToReply(const bool value);
+		void appendBooleanToReply(bool value);
 		void appendStringToReply(const std::string & value);
 		void appendStringArrayToReply(const std::vector<std::string> & list);
 
@@ -79,17 +81,15 @@ class GKDBusMessageReply
 		void appendLCDPPArrayToReply(const GLogiK::LCDPPArray_type & array);
 		void appendGKDepsMapToReply(const GLogiK::GKDepsMap_type & depsMap);
 
-		void appendUInt64ToReply(const uint64_t value);
+		void appendUInt64ToReply(std::uint64_t value);
 
 		void appendAsyncArgsToReply(DBusMessage* asyncContainer);
 
-		void sendReply(void);
-		void abandonReply(void);
+		void sendReply();
+		void abandonReply();
 
 	private:
 		GKDBusReply* _reply;
 };
 
-} // namespace NSGKDBus
-
-#endif
+} // namespace GKDBUS::Messages

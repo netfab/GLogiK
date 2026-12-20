@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,25 +19,33 @@
  *
  */
 
+#include "config.h"
+
+#include <string>
+#include <vector>
+
+#include <dbus/dbus-protocol.h> // DBUS_TYPE_* friends
 #include <dbus/dbus.h>
 
 #include "lib/utils/utils.hpp"
 
+#include "ArgBase.hpp"  // ArgBase
+
 #include "int32.hpp"
 
-namespace NSGKDBus
+namespace GKDBUS::Types
 {
 
 using namespace NSGKUtils;
 
-void TypeInt32::appendInt32(const int32_t value)
+void TypeInt32::appendInt32(const std::int32_t value)
 {
 	this->appendInt32(&_itMessage, value);
 }
 
 void TypeInt32::appendInt32(
 	DBusMessageIter *iter,
-	const int32_t value)
+	const std::int32_t value)
 {
 	GK_LOG_FUNC
 
@@ -52,14 +60,14 @@ void TypeInt32::appendInt32(
 #endif
 }
 
-const int32_t ArgInt32::getNextInt32Argument(void)
+std::int32_t ArgInt32::getNextInt32Argument()
 {
 	if( ArgBase::int32Arguments.empty() )
 		throw EmptyContainer("missing argument : int32");
-	const int32_t ret = ArgBase::int32Arguments.back();
+	const std::int32_t ret = ArgBase::int32Arguments.back();
 	ArgBase::int32Arguments.pop_back();
 	return ret;
 }
 
-} // namespace NSGKDBus
+} // namespace GKDBUS::Types
 

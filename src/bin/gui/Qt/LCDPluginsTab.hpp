@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,19 +19,20 @@
  *
  */
 
-#ifndef SRC_BIN_GUI_QT_LCD_PLUGINS_TAB_HPP_
-#define SRC_BIN_GUI_QT_LCD_PLUGINS_TAB_HPP_
+#pragma once
 
 #include <cstdint>
 
 #include <string>
 
-#include <QTableWidget>
+#include <QString>
 
-#include "lib/utils/utils.hpp"
+#include "lib/dbus/GKDBus.hpp"
 #include "lib/shared/deviceProperties.hpp"
 
 #include "Tab.hpp"
+
+class QTableWidget;
 
 namespace GLogiK
 {
@@ -39,25 +40,29 @@ namespace GLogiK
 class LCDPluginsTab
 	:	public Tab
 {
+	private:
+		using DeviceProperties = LIBShared::DeviceProperties;
+		using GKDBus = GKDBUS::GKDBus;
+
 	public:
 		LCDPluginsTab(
-			NSGKDBus::GKDBus* pDBus,
+			GKDBus* pDBus,
 			const QString & name
 		);
 		~LCDPluginsTab();
 
-		void buildTab(void);
+		void buildTab();
 		void updateTab(
 			const DeviceProperties & device,
 			const std::string & devID
 		);
 
-		const uint64_t getAndSetNewLCDPluginsMask(void);
+		std::uint64_t getAndSetNewLCDPluginsMask();
 
 	protected:
 	private:
-		uint64_t _LCDPluginsMask;
-		uint64_t _newLCDPluginsMask;
+		std::uint64_t _LCDPluginsMask;
+		std::uint64_t _newLCDPluginsMask;
 
 		const std::string _idProperty = "pluginID";
 
@@ -72,5 +77,3 @@ class LCDPluginsTab
 };
 
 } // namespace GLogiK
-
-#endif

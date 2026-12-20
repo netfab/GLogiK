@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,31 +19,32 @@
  *
  */
 
-#ifndef SRC_BIN_GUI_QT_GKEYS_TAB_HPP_
-#define SRC_BIN_GUI_QT_GKEYS_TAB_HPP_
+#pragma once
+
+#include "config.h"
 
 #include <vector>
-#include <map>
 #include <string>
 
 #include <QString>
-#include <QLabel>
-#include <QLineEdit>
-#include <QComboBox>
-#include <QPushButton>
-#include <QVBoxLayout>
-#include <QHBoxLayout>
 
+#include "lib/dbus/GKDBus.hpp"
 #include "lib/shared/deviceProperties.hpp"
 #include "lib/shared/glogik.hpp"
-#include "lib/utils/utils.hpp"
 
 #include "include/base.hpp"
 #include "include/MBank.hpp"
 
 #include "Tab.hpp"
 
-#define GKEY_COMMAND_LINE_STRING_MAX_LENGTH 64
+#define GKEY_COMMAND_LINE_STRING_MAX_LENGTH 255
+
+class QHBoxLayout;
+class QComboBox;
+class QLabel;
+class QLineEdit;
+class QPushButton;
+class QVBoxLayout;
 
 namespace GLogiK
 {
@@ -51,18 +52,22 @@ namespace GLogiK
 class GKeysTab
 	:	public Tab
 {
+	private:
+		using DeviceProperties = LIBShared::DeviceProperties;
+		using GKDBus = GKDBUS::GKDBus;
+
 	public:
 		GKeysTab(
-			NSGKDBus::GKDBus* pDBus,
+			GKDBus* pDBus,
 			const QString & name
 		);
 		~GKeysTab();
 
 #if DEBUGGING_ON
-		static const char* getEventTypeString(const GKeyEventType eventType);
+		static const char* getEventTypeString(GKeyEventType eventType);
 #endif
 
-		void buildTab(void);
+		void buildTab();
 		void updateTab(
 			const DeviceProperties & device,
 			const std::string & devID
@@ -97,48 +102,44 @@ class GKeysTab
 
 		bool _updateGKeyEvent;
 
-		void setApplyButtonStatus(const bool status);
+		void setApplyButtonStatus(bool status);
 		void updateApplyButtonStatus(const QString & newString);
 
-		QPushButton* newBlankButton(void);
+		QPushButton* newBlankButton();
 		QPushButton* newGKeyButton(
-			const GKeysID GKeyID,
-			const GKeyEventType eventType,
+			GKeysID GKeyID,
+			GKeyEventType eventType,
 			const QString & colorName = "#RRGGBB"
 		);
 
-		void clearInputsBoxHeaderLayout(void);
-		void clearInputsBoxBodyLayout(void);
-		void clearKeysBoxLayout(void);
+		void clearInputsBoxHeaderLayout();
+		void clearInputsBoxBodyLayout();
+		void clearKeysBoxLayout();
 
 		void setGKeyEventParams(
 			const std::string & eventCommand,
-			const GKeyEventType eventType,
-			const GKeysID GKeyID
+			GKeyEventType eventType,
+			GKeysID GKeyID
 		);
 		void prepareCommandWidget(
 			const GKeysEvent & GKeyEvent,
-			const GKeysID GKeyID
+			GKeysID GKeyID
 		);
 
 		void updateInputsBox(
 			const DeviceProperties & device,
-			const GKeysID GKeyID
+			GKeysID GKeyID
 		);
 		void switchGKeyEventType(
 			const DeviceProperties & device,
-			const GKeysID GKeyID
+			GKeysID GKeyID
 		);
 
 		void updateAndRedrawTab(
 			const DeviceProperties & device,
-			const MKeysID bankID
+			MKeysID bankID
 		);
 		void redrawTab(const DeviceProperties & device);
-
-		static const std::map<const MKeysID, c_str> bankNames;
 };
 
 } // namespace GLogiK
-
-#endif

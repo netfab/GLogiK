@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,14 +19,19 @@
  *
  */
 
+#include <string>
+
+#include "lib/dbus/ArgTypes/ArgBase.hpp" // ArgBase
+#include "lib/dbus/ArgTypes/uint16.hpp"  // ArgUInt16
+
 #include "lib/utils/utils.hpp"
 
-#include "lib/dbus/ArgTypes/uint16.hpp"
+#include "GKDBusEvent.hpp" // DBusEventType
+#include "callbackEvent.hpp"
 
 #include "SIGq2v.hpp"
 
-
-namespace NSGKDBus
+namespace GKDBUS::Events
 {
 
 using namespace NSGKUtils;
@@ -41,9 +46,9 @@ template <>
 
 	try
 	{
-		const uint16_t arg1( ArgUInt16::getNextUInt16Argument() );
+		const std::uint16_t arg1( Types::ArgUInt16::getNextUInt16Argument() );
 
-		/* call uint16_t to void callback */
+		/* call std::uint16_t to void callback */
 		this->callback(arg1);
 	}
 	catch ( const GLogiKExcept & e )
@@ -53,7 +58,7 @@ template <>
 	}
 
 	/* signals don't send reply */
-	if(this->eventType == GKDBusEventType::GKDBUS_EVENT_SIGNAL)
+	if(this->eventType == DBusEventType::DBUS_SIGNAL_EVENT)
 		return;
 
 	try
@@ -73,5 +78,5 @@ template <>
 	this->sendReply();
 }
 
-} // namespace NSGKDBus
+} // namespace GKDBUS::Events
 

@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -23,25 +23,21 @@
 
 #include "lib/utils/utils.hpp"
 
+#include "stringArray.hpp" // ArgStringArray
+
 #include "DevicesMap.hpp"
 
-namespace NSGKDBus
+namespace GKDBUS::Types
 {
 
 using namespace NSGKUtils;
 
-/*
- * helper function to rebuild DevicesMap_type map from GKDBus stringArray
- */
-const GLogiK::DevicesMap_type ArgDevicesMap::getNextDevicesMapArgument(void)
+GLogiK::DevicesMap_type ArgDevicesMap::getDevicesMapFromStringArray(
+	const std::vector<std::string> & stringArray)
 {
 	GK_LOG_FUNC
 
-	GKLog(trace, "rebuilding DevicesMap_type map from GKDBus values")
-
 	GLogiK::DevicesMap_type devicesMap;
-
-	const std::vector<std::string> stringArray( ArgStringArray::getNextStringArray() );
 
 	using Size = std::vector<std::string>::size_type;
 
@@ -79,4 +75,18 @@ const GLogiK::DevicesMap_type ArgDevicesMap::getNextDevicesMapArgument(void)
 	return devicesMap;
 }
 
-} // namespace NSGKDBus
+/*
+ * helper function to rebuild DevicesMap_type map from GKDBus stringArray
+ */
+GLogiK::DevicesMap_type ArgDevicesMap::getNextDevicesMapArgument()
+{
+	GK_LOG_FUNC
+
+	GKLog(trace, "rebuilding DevicesMap_type map from GKDBus values")
+
+	const std::vector<std::string> stringArray( ArgStringArray::getNextStringArray() );
+
+	return ArgDevicesMap::getDevicesMapFromStringArray(stringArray);
+}
+
+} // namespace GKDBUS::Types

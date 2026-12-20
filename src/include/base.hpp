@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,8 +19,7 @@
  *
  */
 
-#ifndef SRC_INCLUDE_BASE_HPP_
-#define SRC_INCLUDE_BASE_HPP_
+#pragma once
 
 #include <cstdint>
 
@@ -44,7 +43,7 @@
 namespace GLogiK
 {
 
-enum class EventValue : uint8_t
+enum class EventValue : std::uint8_t
 {
 	EVENT_KEY_RELEASE = 0,
 	EVENT_KEY_PRESS,
@@ -53,12 +52,20 @@ enum class EventValue : uint8_t
 
 struct KeyEvent {
 	public:
-		uint8_t code;
+		std::uint8_t code;
 		EventValue event;
-		uint16_t interval;
+		std::uint16_t interval;
 
-		KeyEvent(uint8_t c=KEY_UNKNOWN, EventValue e=EventValue::EVENT_KEY_UNKNOWN, uint16_t i=0)
-			: code(c), event(e), interval(i) {}
+		KeyEvent(
+			std::uint8_t c = KEY_UNKNOWN,
+			EventValue e = EventValue::EVENT_KEY_UNKNOWN,
+			std::uint16_t i = 0
+		)	:
+			code(c),
+			event(e),
+			interval(i)
+		{
+		}
 
 	private:
 		friend class boost::serialization::access;
@@ -72,17 +79,19 @@ struct KeyEvent {
 		}
 };
 
-enum class MKeysID : uint8_t
+enum class MKeysID : std::uint8_t
 {
 	MKEY_M0 = 0,
 	MKEY_M1,
 	MKEY_M2,
 	MKEY_M3,
+	MKEY_INVALID,
+	MKEY_MAX = MKEY_M3
 };
 
-enum class GKeysID : uint8_t
+enum class GKeysID : std::uint8_t
 {
-	GKEY_G0 = 0,
+	GKEY_INVALID = 0, // invalid
 	GKEY_G1,
 	GKEY_G2,
 	GKEY_G3,
@@ -101,11 +110,8 @@ enum class GKeysID : uint8_t
 	GKEY_G16,
 	GKEY_G17,
 	GKEY_G18,
+	GKEY_MAX = GKEY_G18
 };
-
-const GKeysID GKeyID_INV = GKeysID::GKEY_G0; // invalid
-const GKeysID GKeyID_MAX = GKeysID::GKEY_G18;
-const MKeysID MKeyID_MAX = MKeysID::MKEY_M3;
 
 /* -- -- -- */
 /* -- -- -- */
@@ -118,7 +124,7 @@ inline std::ostream & operator << (std::ostream & stream, const EventValue & eve
 	return stream;
 }
 
-inline const bool operator > (const uint8_t value, const EventValue & event)
+inline const bool operator > (const std::uint8_t value, const EventValue & event)
 {
 	return ((static_cast<unsigned int>(value)) > (static_cast<unsigned int>(event)));
 }
@@ -130,7 +136,7 @@ inline std::ostream & operator << (std::ostream & stream, const GKeysID keyID)
 	return stream;
 }
 
-inline const bool operator > (const uint8_t value, const GKeysID keyID)
+inline const bool operator > (const std::uint8_t value, const GKeysID keyID)
 {
 	return ((static_cast<unsigned int>(value)) > (static_cast<unsigned int>(keyID)));
 }
@@ -142,7 +148,7 @@ inline std::ostream & operator << (std::ostream & stream, const MKeysID keyID)
 	return stream;
 }
 
-inline const bool operator > (const uint8_t value, const MKeysID keyID)
+inline const bool operator > (const std::uint8_t value, const MKeysID keyID)
 {
 	return ((static_cast<unsigned int>(value)) > (static_cast<unsigned int>(keyID)));
 }
@@ -161,5 +167,3 @@ typedef std::vector<GKeysID> GKeysIDArray_type;
 typedef std::vector<KeyEvent> macro_type;
 
 } // namespace GLogiK
-
-#endif

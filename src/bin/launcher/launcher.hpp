@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,12 +19,9 @@
  *
  */
 
-#ifndef SRC_BIN_LAUNCHER_DESKTOP_SERVICE_LAUNCHER_HPP_
-#define SRC_BIN_LAUNCHER_DESKTOP_SERVICE_LAUNCHER_HPP_
+#pragma once
 
 #include <sys/types.h>
-
-#define DESKTOP_SERVICE_LAUNCHER_NAME "GKsLauncher"
 
 namespace GLogiK
 {
@@ -32,19 +29,17 @@ namespace GLogiK
 class DesktopServiceLauncher
 {
 	public:
-		DesktopServiceLauncher(const int& argc, char *argv[]);
-		~DesktopServiceLauncher(void);
+		DesktopServiceLauncher(int argc, char *argv[]);
+		~DesktopServiceLauncher();
 
-		int run(void);
+		int run();
 
 	protected:
 
 	private:
 		pid_t _pid;
 
-		void parseCommandLine(const int& argc, char *argv[]);
+		void parseCommandLine(int argc, char *argv[]);
 };
 
 } // namespace GLogiK
-
-#endif

@@ -21,12 +21,16 @@ declare -r ABS_BUILD_DIR="${PACKAGE_WORK_DIR}/${REL_BUILD_DIR}"
 declare -r ABS_SOURCE_DIR="${PWD%\/*}"
 declare -r ABS_INSTALL_DIR="${PACKAGE_WORK_DIR}/${REL_INSTALL_DIR}"
 
-# ccache automatically enabled if found
+# ccache automatically enabled if found when autodetecting CXX
 # https://mesonbuild.com/Feature-autodetection.html#ccache
 #export PATH="/usr/lib/ccache/bin:${PATH}"
-export CCACHE_DIR='/var/tmp/devccache'
+export CCACHE_DIR='/worktemp/ccache/devccache'
 
 # -- -- -- -- -- -- -- -- -- #
+
+# default compiler gcc/g++
+# run with -c|--clang to switch to LLVM/Clang
+declare MY_COMPILER="gcc/g++"
 
 function die() {
 	printf " ${BLDRED}ERROR${TXTRST}: ${@}\n" >&2
@@ -43,8 +47,10 @@ function change_directory() {
 
 function print_help() {
 	printf " Known parameters:\n"
+	printf " -b|--build\n"
 	printf " -C|--configure\n"
-	printf " -c|--compile\n"
+	printf " -c|--clang\n"
+	printf " -d|--disable-ccache\n"
 	printf " -i|--install\n"
 	printf " -f|--fullclean\n"
 }
@@ -52,10 +58,12 @@ function print_help() {
 # -- -- -- -- -- -- -- -- -- #
 
 declare configure=0
-declare compile=0
+declare build=0
 declare fullclean=0
 declare install=0
 declare stripbuild=0
+declare ccache=1
+declare parallel_builds=1
 
 declare options=''
 
@@ -72,16 +80,26 @@ add_meson_option 'notifications' 'true'
 add_meson_option 'libnotify' 'true'
 #add_meson_option 'qt5' 'true'
 add_meson_option 'qt6' 'true'
+add_meson_option 'systray' 'true'
 
 # parsing command line parameters
 while [[ "${#}" -gt 0 ]]; do
 	case "${1}" in
+		-b|--build)
+			configure=1
+			build=1
+		;;
 		-C|--configure)
 			configure=1
 		;;
-		-c|--compile)
-			configure=1
-			compile=1
+		-c|--clang)
+			MY_COMPILER="LLVM/Clang"
+		;;
+		-d|--disable-ccache)
+			ccache=0
+		;;
+		-D|--disable-parallel-builds)
+			parallel_builds=0
 		;;
 		-f|--fullclean)
 			fullclean=1
@@ -92,7 +110,7 @@ while [[ "${#}" -gt 0 ]]; do
 		;;
 		-i|--install)
 			configure=1
-			compile=1
+			build=1
 			install=1
 		;;
 		-s|--strip)
@@ -111,6 +129,24 @@ while [[ "${#}" -gt 0 ]]; do
 	esac
 	shift
 done
+
+if [[ "${MY_COMPILER}" = "gcc/g++" ]]; then
+	if [[ ${ccache} -eq 0 ]]; then
+		export CC="gcc"
+		export CXX="g++"
+	else
+		export CC="ccache gcc"
+		export CXX="ccache g++"
+	fi
+elif [[ "${MY_COMPILER}" = "LLVM/Clang" ]]; then
+	if [[ ${ccache} -eq 0 ]]; then
+		export CC="clang"
+		export CXX="clang++"
+	else
+		export CC="ccache clang"
+		export CXX="ccache clang++"
+	fi
+fi
 
 # -- -- -- -- -- -- -- -- -- #
 
@@ -141,17 +177,17 @@ function clean_action() {
 
 function configure_action() {
 	printf "${BLDRED}CONFIGURING WITH MESON${TXTRST}\n"
-
+	local CPPARGS="-pipe -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=2 -Wformat=2 -Wfatal-errors -Wall"
+	CPPARGS+=" -Wconversion -Wsign-conversion"
 	# https://mesonbuild.com/Builtin-options.html#build-type-options
 	local mesonconfigure=(
 		meson setup
+		-Dbuildtype="plain"
 		-Doptimization=2
-		-Dcpp_args="-pipe -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=2 -Wformat=2 -Wfatal-errors"
+		-Dcpp_args="${CPPARGS}"
 		-Dwerror=true
 		-Db_asneeded=true
-		-Drelative_udev_rules_dir=true
 		--prefix="${ABS_INSTALL_DIR}"
-		-Ddocdir=GLogiK-9999
 		# XXX with DESTDIR
 		#--prefix=/usr
 		#--datadir=/usr/share
@@ -167,6 +203,11 @@ function configure_action() {
 
 	if [[ ${#options} -ne 0 ]]; then
 		mesonconfigure+=(
+			#-Ddebug-gkdbus=true
+			#-Ddebug-keys=true
+			#-Ddebug-lcd-plugins=true
+			#-Ddebug-libusb=true
+			#-Ddebug-pbmfont=true
 			${options}
 		)
 	fi
@@ -178,11 +219,15 @@ function configure_action() {
 
 }
 
-function compile_action() {
+function build_action() {
 	printf "${BLDRED}BUILDING WITH MESON${TXTRST}\n"
 
+	local numbuilds=
+	if [[ ${parallel_builds} -eq 0 ]]; then
+		numbuilds="-j1"
+	fi
 	change_directory "${ABS_BUILD_DIR}"
-	meson compile --verbose || die "compile failure"
+	meson compile ${numbuilds} || die "compile failure"
 }
 
 function install_action() {
@@ -203,8 +248,8 @@ if [[ ${configure} -eq 1 ]]; then
 	configure_action
 fi
 
-if [[ ${compile} -eq 1 ]]; then
-	compile_action
+if [[ ${build} -eq 1 ]]; then
+	build_action
 fi
 
 if [[ ${install} -eq 1 ]]; then

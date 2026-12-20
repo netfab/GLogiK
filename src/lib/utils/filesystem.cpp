@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,14 +19,13 @@
  *
  */
 
-#include <syslog.h>
+#include "config.h"
 
 #include <cstdint>
 
 #include <algorithm>
+#include <exception>
 #include <sstream>
-
-#include <config.h>
 
 #define UTILS_COMPILATION 1
 
@@ -42,16 +41,16 @@ namespace NSGKUtils
 bool FileSystem::createDirectorySuccess = false;
 std::string FileSystem::lastDirectoryCreation;
 
-const std::string FileSystem::getNextAvailableFileName(
+std::string FileSystem::getNextAvailableFileName(
 	const std::set<std::string> & toSkip,
 	const fs::path & directory,
 	const std::string & baseName,
 	const std::string & extension,
-	bool mustExist)
+	const bool mustExist)
 {
 	GK_LOG_FUNC
 
-	uint16_t c = 0;
+	std::uint16_t c = 0;
 
 	std::string base(baseName);
 	std::replace( base.begin(), base.end(), '/', '_');
@@ -110,7 +109,8 @@ void FileSystem::createDirectory(
 	FileSystem::createDirectorySuccess = false;
 	lastDirectoryCreation = directory.string();
 
-	auto throwError = [] (
+	// lambda
+	auto throw_error = [] (
 		const std::string & error,
 		const char* what) -> void
 	{
@@ -127,16 +127,16 @@ void FileSystem::createDirectory(
 	}
 	catch (const fs::filesystem_error & e)
 	{
-		throwError("directory creation or set permissions failure", e.what());
+		throw_error("directory creation or set permissions failure", e.what());
 	}
 	catch (const std::exception & e)
 	{
-		throwError("directory creation or set permissions (allocation) failure", e.what());
+		throw_error("directory creation or set permissions (allocation) failure", e.what());
 	}
 }
 
 #if DEBUGGING_ON
-void FileSystem::traceLastDirectoryCreation(void) noexcept
+void FileSystem::traceLastDirectoryCreation() noexcept
 {
 	GK_LOG_FUNC
 

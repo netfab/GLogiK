@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,8 +19,7 @@
  *
  */
 
-#ifndef SRC_LIB_DBUS_MSG_GKDBUS_ARGTYPES_ARGBASE_HPP_
-#define SRC_LIB_DBUS_MSG_GKDBUS_ARGTYPES_ARGBASE_HPP_
+#pragma once
 
 #include <cstdint>
 
@@ -30,7 +29,7 @@
 
 #include <dbus/dbus.h>
 
-namespace NSGKDBus
+namespace GKDBUS::Types
 {
 
 class ArgBase
@@ -38,17 +37,17 @@ class ArgBase
 	public:
 
 	protected:
-		ArgBase(void) = default;
-		~ArgBase(void) = default;
+		ArgBase() = default;
+		~ArgBase() = default;
 
 		static void fillInArguments(DBusMessage* message);
 		static const int decodeNextArgument(DBusMessageIter* itArgument);
 
 		thread_local static std::vector<std::string> stringArguments;
-		thread_local static std::vector<int32_t> int32Arguments;
-		thread_local static std::vector<uint8_t> byteArguments;
-		thread_local static std::vector<uint16_t> uint16Arguments;
-		thread_local static std::vector<uint64_t> uint64Arguments;
+		thread_local static std::vector<std::int32_t> int32Arguments;
+		thread_local static std::vector<std::uint8_t> byteArguments;
+		thread_local static std::vector<std::uint16_t> uint16Arguments;
+		thread_local static std::vector<std::uint64_t> uint64Arguments;
 		thread_local static std::vector<bool> booleanArguments;
 
 		template<typename T, typename A>
@@ -62,11 +61,8 @@ class ArgBase
 		static void decodeArgumentFromIterator(
 			DBusMessageIter* iter,
 			const char* signature,
-			const uint16_t num
+			std::uint16_t num
 		);
-
 };
 
-} // namespace NSGKDBus
-
-#endif
+} // namespace GKDBUS::Types

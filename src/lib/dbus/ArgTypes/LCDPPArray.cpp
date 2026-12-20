@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,15 +19,27 @@
  *
  */
 
-#include <stdexcept>
+#include "config.h"
+
+#include <cstdint>
+
 #include <new>
+#include <stdexcept>
 #include <string>
+#include <vector>
 
 #include "lib/utils/utils.hpp"
 
+#include <dbus/dbus-protocol.h> // DBUS_TYPE_* friends
+#include <dbus/dbus.h>
+
+#include "TypeBase.hpp" // TypeBase
+#include "string.hpp"   // ArgString
+#include "uint64.hpp"   // ArgUInt64
+
 #include "LCDPPArray.hpp"
 
-namespace NSGKDBus
+namespace GKDBUS::Types
 {
 
 using namespace NSGKUtils;
@@ -120,7 +132,7 @@ void TypeLCDPPArray::appendLCDPPArray(
 /*
  * helper function to rebuild LCDPPArray_type array
  */
-const GLogiK::LCDPPArray_type ArgLCDPPArray::getNextLCDPPArrayArgument(void)
+GLogiK::LCDPPArray_type ArgLCDPPArray::getNextLCDPPArrayArgument()
 {
 	GK_LOG_FUNC
 
@@ -128,7 +140,7 @@ const GLogiK::LCDPPArray_type ArgLCDPPArray::getNextLCDPPArrayArgument(void)
 
 	const std::string rebuild_failed("rebuilding LCDPluginsProperties vector failed");
 
-	const uint64_t size = ArgUInt64::getNextUInt64Argument();
+	const std::uint64_t size = ArgUInt64::getNextUInt64Argument();
 
 	using Size = GLogiK::LCDPPArray_type::size_type;
 	Size i = 0;
@@ -141,7 +153,7 @@ const GLogiK::LCDPPArray_type ArgLCDPPArray::getNextLCDPPArrayArgument(void)
 
 		while(i < size)
 		{
-			const uint64_t id = ArgUInt64::getNextUInt64Argument();
+			const std::uint64_t id = ArgUInt64::getNextUInt64Argument();
 			const std::string name = ArgString::getNextStringArgument();
 			const std::string desc = ArgString::getNextStringArgument();
 			pluginsArray.push_back({id, name, desc});
@@ -169,5 +181,5 @@ const GLogiK::LCDPPArray_type ArgLCDPPArray::getNextLCDPPArrayArgument(void)
 	return pluginsArray;
 }
 
-} // namespace NSGKDBus
+} // namespace GKDBUS::Types
 

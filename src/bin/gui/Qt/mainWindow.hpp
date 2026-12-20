@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,19 +19,13 @@
  *
  */
 
-#ifndef SRC_BIN_GUI_QT_MAIN_WINDOW_HPP_
-#define SRC_BIN_GUI_QT_MAIN_WINDOW_HPP_
+#pragma once
 
-#include <sys/types.h>
+#include <cstdint>
 
 #include <string>
-#include <map>
 
-#include <QTimer>
-#include <QComboBox>
 #include <QMainWindow>
-#include <QWidget>
-#include <QTabWidget>
 
 #include <boost/filesystem.hpp>
 
@@ -41,18 +35,23 @@
 #include "include/DeviceID.hpp"
 #include "include/DepsMap.hpp"
 
-#include "DaemonAndServiceTab.hpp"
-#include "DeviceControlTab.hpp"
-#include "BacklightColorTab.hpp"
-#include "LCDPluginsTab.hpp"
-#include "GKeysTab.hpp"
-
 namespace fs = boost::filesystem;
+
+class QComboBox;
+class QTabWidget;
+class QTimer;
+class QWidget;
 
 namespace GLogiK
 {
 
-enum class TabApplyButton : uint8_t
+class BacklightColorTab;
+class DaemonAndServiceTab;
+class DeviceControlTab;
+class GKeysTab;
+class LCDPluginsTab;
+
+enum class TabApplyButton : std::uint8_t
 {
 	TAB_BACKLIGHT = 1,
 	TAB_LCD_PLUGINS,
@@ -63,14 +62,18 @@ class MainWindow
 	:	public QMainWindow
 {
 	public:
-		MainWindow(QWidget *parent = 0);
+		MainWindow(QWidget* parent = 0);
 		~MainWindow();
 
-		void init(const int& argc, char *argv[]);
-		void build(void);
+		void init(int argc, char *argv[]);
+		void build();
 
 	private:
-		const NSGKDBus::BusConnection & _sessionBus = NSGKDBus::GKDBus::SessionBus;
+		using DeviceProperties = LIBShared::DeviceProperties;
+		using BusConnection = GKDBUS::BusConnection;
+		using GKDBus = GKDBUS::GKDBus;
+
+		static constexpr BusConnection _sessionBus = GKDBus::SessionBus;
 
 		DeviceProperties _openedConfigurationFile;
 
@@ -82,7 +85,7 @@ class MainWindow
 		DevicesMap_type _devices;
 		GKDepsMap_type _DepsMap;
 
-		NSGKDBus::GKDBus* _pDBus;
+		GKDBus* _pDBus;
 
 		QTimer* _DBusTimer;
 		QComboBox* _devicesComboBox;
@@ -97,7 +100,6 @@ class MainWindow
 		const GKDepsMap_type* const _pDepsMap = &_DepsMap;
 
 		int _statusBarTimeout;
-		pid_t _pid;
 
 		bool _ignoreNextSignal;
 
@@ -107,30 +109,27 @@ class MainWindow
 
 		QWidget* getTabbedWidget(const std::string & name);
 
-		void parseCommandLine(const int& argc, char *argv[]);
+		void parseCommandLine(int argc, char *argv[]);
 
 		void setTabEnabled(
 			const std::string & name,
-			const bool status
+			bool status
 		);
 		void setCurrentTab(const std::string & name);
 
-		void getExecutablesDependenciesMap(void);
-		void aboutDialog(void);
+		void getExecutablesDependenciesMap();
+		void aboutDialog();
 
-		void aboutToQuit(void);
+		void aboutToQuit();
 
-		void updateDevicesList(void);
-		void resetInterface(void);
+		void updateDevicesList();
+		void resetInterface();
 		void updateInterface(int index);
-		void checkDBusMessages(void);
-		void saveConfigurationFile(const TabApplyButton tab);
-		void saveConfigurationFileAndUpdateInterface(const TabApplyButton tab);
+		void checkDBusMessages();
+		void saveConfigurationFile(TabApplyButton tab);
+		void saveConfigurationFileAndUpdateInterface(TabApplyButton tab);
 
 		void configurationFileUpdated(const std::string & devID);
 };
 
 } // namespace GLogiK
-
-#endif
-

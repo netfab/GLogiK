@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -25,23 +25,23 @@
 #include <stdexcept>
 #include <iomanip>
 #include <sstream>
+#include <string>
+#include <string_view>
 #include <chrono>
 #include <thread>
-#include <limits>
-
-#include <config.h>
 
 #define UTILS_COMPILATION 1
 
 #include "exception.hpp"
 #include "functions.hpp"
+#include "templates.hpp"
 
 #undef UTILS_COMPILATION
 
 namespace NSGKUtils
 {
 
-const std::string toString(const char* s)
+std::string toString(const char* s)
 {
 	if(s == nullptr)
 		return "";
@@ -63,7 +63,7 @@ const std::string toString(const char* s)
 	}
 }
 
-const std::wstring toWString(const wchar_t* s)
+std::wstring toWString(const wchar_t* s)
 {
 	if(s == nullptr)
 		return std::wstring();
@@ -85,7 +85,7 @@ const std::wstring toWString(const wchar_t* s)
 	}
 }
 
-const std::string getErrnoString(const int errnum)
+std::string getErrnoString(const int errnum)
 {
 	std::string ret;
 	ret += toString(strerrorname_np(errnum));
@@ -94,68 +94,30 @@ const std::string getErrnoString(const int errnum)
 	return ret;
 }
 
-const unsigned int toUInt(const std::string & s)
+std::uint8_t toUInt8(const std::string_view s, const int base)
 {
-	unsigned long ret = toUL(s);
-
-	if(ret > std::numeric_limits<unsigned int>::max() )
-		throw GLogiKExcept("UINT_MAX out of range");
-
-	return static_cast<unsigned int>(ret);
+	return toInteger<std::uint8_t>(s, base);
 }
 
-const unsigned short toUShort(const std::string & s, int base)
+std::uint16_t toUInt16(const std::string_view s, const int base)
 {
-	unsigned long ret = toUL(s, base);
-
-	if(ret > std::numeric_limits<unsigned short>::max() )
-		throw GLogiKExcept("USHRT_MAX out of range");
-
-	return static_cast<unsigned short>(ret);
+	return toInteger<std::uint16_t>(s, base);
 }
 
-const unsigned long toUL(const std::string & s, int base)
-{
-	unsigned long ret = 0;
-	try
-	{
-		ret = std::stoul(s, nullptr, base);
-	}
-	catch (const std::invalid_argument& ia)
-	{
-		throw GLogiKExcept("stoul invalid argument");
-	}
-	catch (const std::out_of_range& oor)
-	{
-		throw GLogiKExcept("stoul out of range");
-	}
+//std::uint32_t toUInt32(const std::string_view s, const int base)
+//{
+//	return toInteger<std::uint32_t>(s, base);
+//}
 
-	return ret;
+std::uint64_t toUInt64(const std::string_view s, const int base)
+{
+	return toInteger<std::uint64_t>(s, base);
 }
 
-const unsigned long long toULL(const std::string & s)
-{
-	unsigned long long ret = 0;
-	try
-	{
-		ret = std::stoull(s);
-	}
-	catch (const std::invalid_argument& ia)
-	{
-		throw GLogiKExcept("stoull invalid argument");
-	}
-	catch (const std::out_of_range& oor)
-	{
-		throw GLogiKExcept("stoull out of range");
-	}
-
-	return ret;
-}
-
-const std::string getHexRGB(
-	const uint8_t red,
-	const uint8_t green,
-	const uint8_t blue)
+std::string getHexRGB(
+	const std::uint8_t red,
+	const std::uint8_t green,
+	const std::uint8_t blue)
 {
 	std::ostringstream ret("", std::ios_base::app);
 	ret << std::hex << std::setfill('0')
@@ -165,7 +127,7 @@ const std::string getHexRGB(
 	return ret.str();
 }
 
-void yield_for(std::chrono::microseconds us)
+void yield_for(const std::chrono::microseconds us)
 {
 	auto start = std::chrono::high_resolution_clock::now();
 	auto end = start + us;
@@ -176,6 +138,4 @@ void yield_for(std::chrono::microseconds us)
 	while (std::chrono::high_resolution_clock::now() < end);
 }
 
-
 } // namespace NSGKUtils
-

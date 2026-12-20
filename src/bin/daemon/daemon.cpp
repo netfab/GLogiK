@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,8 +19,11 @@
  *
  */
 
+#include "config.h"
+
+#include <unistd.h>
+
 #include <cerrno>
-#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <csignal>
@@ -30,55 +33,54 @@
 
 #include <syslog.h>
 
-#include <new>
+#include <exception>
 #include <string>
 #include <sstream>
 #include <fstream>
-#include <iostream>
-#include <stdexcept>
+#include <vector>
 
 #include <boost/version.hpp>
 #include <boost/filesystem.hpp>
 #include <boost/program_options.hpp>
 
-#include <config.h>
-
 #include "lib/shared/glogik.hpp"
 #include "lib/utils/utils.hpp"
 
-#include "daemon.hpp"
-#include "usbinit.hpp"
+#include "USB/API/usbinit.hpp"
 
-#if GKHIDAPI
-#include "hidapi.hpp"
+#if HAVE_HIDAPI
+#include "USB/API/hidapi.hpp"
 #endif
 
 #include "devicesManager.hpp"
 
-#if GKDBUS
+#if HAVE_GKDBUS
 #include "lib/dbus/GKDBus.hpp"
 
-#include "clientsManager.hpp"
+#include "Clients/clientsManager.hpp"
 #endif
 
 #include "include/DepsMap.hpp"
 
+#include "daemon.hpp"
 
 namespace po = boost::program_options;
 namespace fs = boost::filesystem;
 
-namespace GLogiK
+namespace GLogiK::Daemon
 {
 
 using namespace NSGKUtils;
 
-GLogiKDaemon::GLogiKDaemon(const int& argc, char *argv[])
+GLogiKDaemon::GLogiKDaemon(const int argc, char *argv[])
 	:	_version(false),
 		_PIDFileCreated(false)
 {
 	GK_LOG_FUNC
 
-	openlog(GLOGIKD_DAEMON_NAME, LOG_PID|LOG_CONS, LOG_DAEMON);
+	using LIBShared::GLOGIK_DAEMON_NAME;
+
+	openlog(GLOGIK_DAEMON_NAME, LOG_PID|LOG_CONS, LOG_DAEMON);
 
 	/* -- -- -- */
 
@@ -102,11 +104,11 @@ GLogiKDaemon::GLogiKDaemon(const int& argc, char *argv[])
 		/* -- -- -- */
 #if DEBUGGING_ON
 		if(GKLogging::GKDebug)
-			GKLogging::initDebugFile("GLogiKd", fs::owner_read|fs::owner_write|fs::group_read);
+			GKLogging::initDebugFile(GLOGIK_DAEMON_NAME, fs::owner_read|fs::owner_write|fs::group_read);
 #endif
 
 		if( ! GLogiKDaemon::isDaemonRunning() )
-			GKLogging::initConsoleLog();
+			GKLogging::initConsoleLog(GLOGIK_DAEMON_NAME);
 
 		/* -- -- -- */
 
@@ -139,7 +141,7 @@ GLogiKDaemon::~GLogiKDaemon()
 	closelog();
 }
 
-int GLogiKDaemon::run(void)
+int GLogiKDaemon::run()
 {
 	GK_LOG_FUNC
 
@@ -147,10 +149,12 @@ int GLogiKDaemon::run(void)
 
 	GKDepsMap_type dependencies;
 
-	std::string binaryVersion(GLOGIKD_DAEMON_NAME);
+	std::string binaryVersion(LIBShared::GLOGIK_DAEMON_NAME);
 	binaryVersion += " version ";
 	binaryVersion += VERSION;
 	GKSysLogInfo(binaryVersion);
+
+	using DevicesManager = Managers::Devices::DevicesManager;
 
 	{
 		std::string boost_version;
@@ -170,14 +174,14 @@ int GLogiKDaemon::run(void)
 			{
 				{"boost", boost_version},
 				{"libudev", GK_DEP_LIBUDEV_VERSION_STRING, DevicesManager::getLibudevVersion()},
-				{"libusb", GK_DEP_LIBUSB_VERSION_STRING, USBInit::getLibUSBVersion()},
-#if GKHIDAPI
-				{"hidapi", GK_DEP_LIBHIDAPI_VERSION_STRING, hidapi::getHIDAPIVersion()},
+				{"libusb", GK_DEP_LIBUSB_VERSION_STRING, USB::API::USBInit::getLibUSBVersion()},
+#if HAVE_HIDAPI
+				{"hidapi", GK_DEP_LIBHIDAPI_VERSION_STRING, USB::API::hidapi::getHIDAPIVersion()},
 #else
 				{"hidapi", "-"},
 #endif
-#if GKDBUS
-				{"DBus", GK_DEP_DBUS_VERSION_STRING, NSGKDBus::GKDBus::getDBusVersion()},
+#if HAVE_GKDBUS
+				{"DBus", GK_DEP_DBUS_VERSION_STRING, GKDBUS::GKDBus::getDBusVersion()},
 #else
 				{"DBus", "-"},
 #endif
@@ -186,43 +190,59 @@ int GLogiKDaemon::run(void)
 
 	if( GLogiKDaemon::isDaemonRunning() )
 	{
-#if GKDBUS
-		NSGKDBus::GKDBus DBus(GLOGIK_DAEMON_DBUS_ROOT_NODE_PATH);
-		DBus.init();
-		DBus.connectToSystemBus(GLOGIK_DAEMON_DBUS_BUS_CONNECTION_NAME);
-#endif
-
-		DevicesManager devicesManager;
-
-#if GKDBUS
-		devicesManager.setDBus(&DBus);
-		this->startSleepInhibition(&DBus, &devicesManager);
-
-		ClientsManager clientsManager(&DBus, &devicesManager, &dependencies);
+#if HAVE_GKDBUS
+		GKDBUS::GKDBus DBus;
 #endif
 
 		try
-		{
-			/* potential D-Bus requests received from services will be
-			 * handled after devices initialization into startMonitoring() */
-			devicesManager.startMonitoring();
-#if GKDBUS
-			clientsManager.waitForClientsDisconnections();
-			clientsManager.cleanDBusRequests();
-			this->stopSleepInhibition();
-			DBus.exit();
+		{ // <<<
+#if HAVE_GKDBUS
+			DBus.init();
+			DBus.connectToSystemBus(LIBShared::GLOGIK_DAEMON_DBUS_BUS_CONNECTION_NAME);
 #endif
-		}
-		catch (const GLogiKExcept & e)
-		{	// catch any monitoring failure
-			std::ostringstream buffer(std::ios_base::app);
-			buffer << "catched exception from device monitoring : " << e.what();
-			GKSysLogWarning(buffer.str());
 
-#if GKDBUS
-			clientsManager.waitForClientsDisconnections();
-			clientsManager.cleanDBusRequests();
-			this->stopSleepInhibition();
+			DevicesManager devicesManager;
+
+#if HAVE_GKDBUS
+			devicesManager.setDBus(&DBus);
+
+			using ClientsManager = Managers::Clients::ClientsManager;
+			ClientsManager clientsManager(&DBus, &devicesManager, &dependencies);
+#endif
+
+			try
+			{
+#if HAVE_GKDBUS
+				this->startSleepInhibition(&DBus, &devicesManager);
+#endif
+
+				/* potential D-Bus requests received from services will be
+				 * handled after devices initialization into startMonitoring() */
+				devicesManager.startMonitoring();
+
+#if HAVE_GKDBUS
+				clientsManager.waitForClientsDisconnections();
+				clientsManager.cleanGKDBusEvents();
+
+				this->stopSleepInhibition();
+				DBus.exit();
+#endif
+			}
+			catch (const GLogiKExcept & e)
+			{
+				GKSysLogWarning("caught exception, cleaning");
+#if HAVE_GKDBUS
+				clientsManager.waitForClientsDisconnections();
+				clientsManager.cleanGKDBusEvents();
+
+				this->stopSleepInhibition();
+#endif
+				throw;
+			}
+		} // >>>
+		catch (const GLogiKExcept & e)
+		{
+#if HAVE_GKDBUS
 			DBus.exit();
 #endif
 			throw;
@@ -234,13 +254,13 @@ int GLogiKDaemon::run(void)
 		GKSysLogInfo("non-daemon mode");
 
 		if(_version)
-			printVersionDeps(binaryVersion, dependencies);
+			LIBShared::printVersionDeps(binaryVersion, dependencies);
 	}
 
 	return EXIT_SUCCESS;
 }
 
-void GLogiKDaemon::handleSignal(int signum)
+void GLogiKDaemon::handleSignal(const int signum)
 {
 	GK_LOG_FUNC
 
@@ -253,7 +273,7 @@ void GLogiKDaemon::handleSignal(int signum)
 			process::resetSignalHandler(SIGINT);
 			process::resetSignalHandler(SIGTERM);
 
-			GLogiKDaemon::exitDaemon();
+			GLogiKDaemon::exit();
 			break;
 		default:
 			GKSysLogWarning( process::getSignalHandlingDesc(signum, " --> unhandled") );
@@ -261,13 +281,14 @@ void GLogiKDaemon::handleSignal(int signum)
 	}
 }
 
-void GLogiKDaemon::createPIDFile(void)
+void GLogiKDaemon::createPIDFile()
 {
 	GK_LOG_FUNC
 
 	const fs::path PIDFile(_pidFileName);
 
-	auto throwError = [&PIDFile] (
+	// lambda
+	auto throw_error = [&PIDFile] (
 		const std::string & error,
 		const char* what = nullptr) -> void
 	{
@@ -285,15 +306,15 @@ void GLogiKDaemon::createPIDFile(void)
 	}
 	catch (const GLogiKExcept & e)
 	{
-		throwError(e.what());
+		throw_error(e.what());
 	}
 	catch (const fs::filesystem_error & e)
 	{
-		throwError("boost::filesystem error", e.what());
+		throw_error("boost::filesystem error", e.what());
 	}
 	catch (const std::exception & e)
 	{
-		throwError("boost::filesystem (allocation) error", e.what());
+		throw_error("boost::filesystem (allocation) error", e.what());
 	}
 
 	// if path not found reset errno
@@ -311,32 +332,30 @@ void GLogiKDaemon::createPIDFile(void)
 	}
 	catch (const std::ofstream::failure & e)
 	{
-		throwError("open failure", e.what());
+		throw_error("open failure", e.what());
 	}
 	catch (const fs::filesystem_error & e)
 	{
-		throwError("set permissions failure", e.what());
+		throw_error("set permissions failure", e.what());
 	}
 	catch (const std::exception & e)
 	{
-		throwError("set permissions (allocation) failure", e.what());
+		throw_error("set permissions (allocation) failure", e.what());
 	}
 
 	_PIDFileCreated = true;
 }
 
-void GLogiKDaemon::parseCommandLine(const int& argc, char *argv[])
+void GLogiKDaemon::parseCommandLine(const int argc, char *argv[])
 {
 	po::options_description desc("Allowed options");
 
 	desc.add_options()
 //		("help,h", "produce help message")
-		("daemonize,d", po::bool_switch()->default_value(false),
-			"run in daemon mode")
-		("pid-file,p", po::value(&_pidFileName),
-			"define the PID file")
-		("version,v", po::bool_switch()->default_value(false),
-			"print some versions informations and exit")
+		("daemonize,d", po::bool_switch()->default_value(false), "run in daemon mode")
+		("pid-file,p", po::value(&_pidFileName), "define the PID file")
+		("verbose,V", po::bool_switch()->default_value(false), "verbose mode")
+		("version,v", po::bool_switch()->default_value(false), "print some versions informations")
 	;
 
 #if DEBUGGING_ON
@@ -351,7 +370,7 @@ void GLogiKDaemon::parseCommandLine(const int& argc, char *argv[])
 
 	po::notify(vm);
 
-	bool daemonized = vm.count("daemonize") ? vm["daemonize"].as<bool>() : false;
+	bool daemonize = vm.count("daemonize") ? vm["daemonize"].as<bool>() : false;
 	_version = vm.count("version") ? vm["version"].as<bool>() : false;
 
 /*
@@ -364,10 +383,14 @@ void GLogiKDaemon::parseCommandLine(const int& argc, char *argv[])
 	}
 */
 
-	if( _version ) /* disable daemon mode */
-		GLogiKDaemon::daemonized = false;
-	else if( daemonized )
-		GLogiKDaemon::daemonized = true;
+	if(_version) /* disable daemon mode */
+		GLogiKDaemon::exit();
+	else if(daemonize)
+		GLogiKDaemon::daemonize();
+
+	bool verbose = vm.count("verbose") ? vm["verbose"].as<bool>() : false;
+	if( verbose )
+		GKLogging::GKVerbose = true;
 
 #if DEBUGGING_ON
 	bool debug = vm.count("debug") ? vm["debug"].as<bool>() : false;
@@ -377,9 +400,10 @@ void GLogiKDaemon::parseCommandLine(const int& argc, char *argv[])
 #endif
 }
 
-void GLogiKDaemon::dropPrivileges(void)
+void GLogiKDaemon::dropPrivileges()
 {
-	auto throwError = [] (const std::string & error) -> void
+	// lambda
+	auto throw_error = [] (const std::string & error) -> void
 	{
 		if(errno != 0)
 		{
@@ -394,16 +418,16 @@ void GLogiKDaemon::dropPrivileges(void)
 	errno = 0;
 	struct passwd * pw = getpwnam(GLOGIKD_USER);
 	if(pw == nullptr)
-		throwError("can't get password structure for GLOGIKD_USER");
+		throw_error("can't get password structure for GLOGIKD_USER");
 
 	errno = 0;
 	struct group * gr = getgrnam(GLOGIKD_GROUP);
 	if(gr == nullptr)
-		throwError("can't get group structure for GLOGIKD_GROUP");
+		throw_error("can't get group structure for GLOGIKD_GROUP");
 
 	errno = 0;
 	if(initgroups(GLOGIKD_USER, gr->gr_gid) < 0)
-		throwError("failed to initialize group access list");
+		throw_error("failed to initialize group access list");
 
 	errno = 0;
 	int ret = -1;
@@ -420,7 +444,7 @@ void GLogiKDaemon::dropPrivileges(void)
 #endif
 
 	if( ret < 0 )
-		throwError("failed to change group ID");
+		throw_error("failed to change group ID");
 
 	errno = 0;
 	ret = -1;
@@ -437,8 +461,8 @@ void GLogiKDaemon::dropPrivileges(void)
 #endif
 
 	if( ret < 0 )
-		throwError("failed to change user ID");
+		throw_error("failed to change user ID");
 }
 
-} // namespace GLogiK
+} // namespace GLogiK::Daemon
 

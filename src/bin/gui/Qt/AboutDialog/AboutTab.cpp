@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,11 +19,18 @@
  *
  */
 
-#include <QFont>
-#include <QString>
-#include <QLabel>
-#include <QVBoxLayout>
+#include "config.h"
 
+#include <new>
+
+#include <QFrame>
+#include <QFont>
+#include <QLabel>
+#include <QString>
+#include <QVBoxLayout>
+#include <Qt>
+
+#include "lib/shared/glogik.hpp"
 #include "lib/utils/utils.hpp"
 
 #include "AboutTab.hpp"
@@ -33,7 +40,7 @@ namespace GLogiK
 
 using namespace NSGKUtils;
 
-void AboutTab::buildTab(void)
+void AboutTab::buildTab()
 {
 	GK_LOG_FUNC
 
@@ -47,7 +54,8 @@ void AboutTab::buildTab(void)
 		vBox->addWidget( this->getHLine() );
 
 		{
-			QString mainText("GKcQt ");
+			QString mainText(LIBShared::GLOGIK_QT_GUI_NAME);
+			mainText += " ";
 			mainText += VERSION;
 
 			QLabel* mainLabel = new QLabel(mainText);
@@ -96,7 +104,7 @@ void AboutTab::buildTab(void)
 		}
 
 		{
-			QString descText("Copyright 2016 - 2025 Fabrice Delliaux");
+			QString descText("Copyright 2016-2026 Fabrice Delliaux");
 
 			QLabel* descLabel = new QLabel(descText);
 			vBox->addWidget(descLabel);

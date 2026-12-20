@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,54 +19,21 @@
  *
  */
 
-#ifndef SRC_LIB_DBUS_EVENTS_CALLBACK_HPP_
-#define SRC_LIB_DBUS_EVENTS_CALLBACK_HPP_
+#pragma once
 
 #include <new>
+#include <string>
 #include <vector>
 
+#include "lib/dbus/GKDBusConnection.hpp"
 #include "lib/utils/utils.hpp"
 
 #include "GKDBusEvent.hpp"
 #include "callbackEvent.hpp"
 
-#include "lib/dbus/GKDBusConnection.hpp"
+#include "SIGs2s.hpp"     // string to string
 
-// "s" - string
-// "a" - array of
-// "v" - void
-// "b" - bool
-// "y" - byte
-// "t" - uint64_t
-// "m" - M-KeyID
-// "G" - G-KeyID
-// "M" - Macro
-// "B" - Bank (mBank_type)
-// "P" - LCD Plugins Properties
-// "D" - GKDepsMap_type
-
-#include "SIGas2v.hpp"    //         array of string to void
-#include "SIGb2v.hpp"     //                    bool to void
-#include "SIGq2v.hpp"     //                uint16_t to void
-#include "SIGs2as.hpp"    //       string to array of string
-#include "SIGs2b.hpp"     //                  string to bool
-#include "SIGs2D.hpp"     //        string to GKDepsMap_type
-#include "SIGs2s.hpp"     //                string to string
-#include "SIGs2v.hpp"     //                  string to void
-#include "SIGsG2v.hpp"    // one string one G-KeyID to void
-#include "SIGsGM2v.hpp"   // one string one G-KeyID one macro to void
-#include "SIGsm2v.hpp"    // one string one M-KeyID to void
-#include "SIGss2aG.hpp"   //  two strings to array of G-KeyID
-#include "SIGss2am.hpp"   //  two strings to array of M-KeyID
-#include "SIGss2aP.hpp"   //  two strings to array of LCD Plugins Properties
-#include "SIGss2b.hpp"    //             two strings to bool
-#include "SIGss2s.hpp"    //           two strings to string
-#include "SIGss2v.hpp"    //             two strings to void
-#include "SIGssyt2b.hpp"  // two strings one byte one uint64_t to bool
-#include "SIGssyyy2b.hpp" // two strings three bytes to bool
-#include "SIGv2v.hpp"     //                    void to void
-
-namespace NSGKDBus
+namespace GKDBUS::Events
 {
 
 template <typename T>
@@ -74,21 +41,21 @@ template <typename T>
 {
 	public:
 		void exposeMethod(
-			const BusConnection bus,
-			const char* objectPath,
-			const char* interface,
-			const char* eventName,
-			const std::vector<DBusMethodArgument> & args,
+			BusConnection bus,
+			const std::string & objectPath,
+			const std::string & interface,
+			const std::string & eventName,
+			const std::vector<DBusEventArgument> & args,
 			T callback
 		);
 
 		void receiveSignal(
-			const BusConnection bus,
-			const char* sender,
-			const char* objectPath,
-			const char* interface,
-			const char* eventName,
-			const std::vector<DBusMethodArgument> & args,
+			BusConnection bus,
+			const std::string & eventSender,
+			const std::string & objectPath,
+			const std::string & interface,
+			const std::string & eventName,
+			const std::vector<DBusEventArgument> & args,
 			T callback
 		);
 
@@ -98,23 +65,22 @@ template <typename T>
 
 	private:
 		void exposeEvent(
-			const BusConnection bus,
-			const char* sender,
-			const char* objectPath,
-			const char* interface,
-			const char* eventName,
-			const std::vector<DBusMethodArgument> & args,
+			BusConnection bus,
+			const std::string & eventSender,
+			const std::string & objectPath,
+			const std::string & interface,
+			const std::string & eventName,
+			const std::vector<DBusEventArgument> & args,
 			T callback,
-			GKDBusEventType t,
+			DBusEventType t,
 			const bool introspectable
 		);
 
 		virtual void addEvent(
-			const BusConnection bus,
-			const char* sender,
-			const char* objectPath,
-			const char* interface,
-			GKDBusEvent* event
+			BusConnection bus,
+			const std::string & objectPath,
+			const std::string & interface,
+			DBusEvent* event
 		) = 0;
 };
 
@@ -125,22 +91,22 @@ template <typename T>
 template <typename T>
 	void Callback<T>::exposeMethod(
 		const BusConnection bus,
-		const char* objectPath,
-		const char* interface,
-		const char* eventName,
-		const std::vector<DBusMethodArgument> & args,
+		const std::string & objectPath,
+		const std::string & interface,
+		const std::string & eventName,
+		const std::vector<DBusEventArgument> & args,
 		T callback
 	)
 {
 	this->exposeEvent(
 		bus,
-		nullptr,
+		"",
 		objectPath,
 		interface,
 		eventName,
 		args,
 		callback,
-		GKDBusEventType::GKDBUS_EVENT_METHOD,
+		DBusEventType::DBUS_METHOD_EVENT,
 		true
 	);
 }
@@ -148,24 +114,24 @@ template <typename T>
 template <typename T>
 	void Callback<T>::receiveSignal(
 		const BusConnection bus,
-		const char* sender,
-		const char* objectPath,
-		const char* interface,
-		const char* eventName,
-		const std::vector<DBusMethodArgument> & args,
+		const std::string & eventSender,
+		const std::string & objectPath,
+		const std::string & interface,
+		const std::string & eventName,
+		const std::vector<DBusEventArgument> & args,
 		T callback
 	)
 {
 	/* signals declared as events with callback functions are not introspectable */
 	this->exposeEvent(
 		bus,
-		sender,
+		eventSender,
 		objectPath,
 		interface,
 		eventName,
 		args,
 		callback,
-		GKDBusEventType::GKDBUS_EVENT_SIGNAL,
+		DBusEventType::DBUS_SIGNAL_EVENT,
 		false
 	);
 }
@@ -173,26 +139,27 @@ template <typename T>
 template <typename T>
 	void Callback<T>::exposeEvent(
 		const BusConnection bus,
-		const char* sender,
-		const char* objectPath,
-		const char* interface,
-		const char* eventName,
-		const std::vector<DBusMethodArgument> & args,
+		const std::string & eventSender,
+		const std::string & objectPath,
+		const std::string & interface,
+		const std::string & eventName,
+		const std::vector<DBusEventArgument> & args,
 		T callback,
-		GKDBusEventType eventType,
+		DBusEventType eventType,
 		const bool introspectable)
 {
 	GKDBusEvent* event = nullptr;
 	try
 	{
-		event = new callbackEvent<T>(eventName, args, callback, eventType, introspectable);
+		event = new callbackEvent<T>(
+						eventName, eventSender, args, callback, eventType, introspectable);
 	}
 	catch (const std::bad_alloc& e)
 	{ /* handle new() failure */
 		throw NSGKUtils::GLogiKBadAlloc("DBus event bad allocation");
 	}
 
-	this->addEvent(bus, sender, objectPath, interface, event);
+	this->addEvent(bus, objectPath, interface, event);
 }
 
 /* -- -- -- -- -- -- -- -- -- -- -- -- */
@@ -212,20 +179,20 @@ template <>
 /*
 		void exposeMethod(
 			const BusConnection bus,
-			const char* objectPath,
-			const char* interface,
-			const char* eventName,
-			const std::vector<DBusMethodArgument> & args,
+			const std::string & objectPath,
+			const std::string & interface,
+			const std::string & eventName,
+			const std::vector<DBusEventArgument> & args,
 			SIGs2s callback
 		);
 
 		void receiveSignal(
 			const BusConnection bus,
-			const char* sender,
-			const char* objectPath,
-			const char* interface,
-			const char* eventName,
-			const std::vector<DBusMethodArgument> & args,
+			const std::string & eventSender,
+			const std::string & objectPath,
+			const std::string & interface,
+			const std::string & eventName,
+			const std::vector<DBusEventArgument> & args,
 			SIGs2s callback
 		);
 */
@@ -236,27 +203,23 @@ template <>
 
 		void exposeEvent(
 			const BusConnection bus,
-			const char* sender,
-			const char* objectPath,
-			const char* interface,
-			const char* eventName,
-			const std::vector<DBusMethodArgument> & args,
+			const std::string & eventSender,
+			const std::string & objectPath,
+			const std::string & interface,
+			const std::string & eventName,
+			const std::vector<DBusEventArgument> & args,
 			SIGs2s callback,
-			GKDBusEventType t,
+			DBusEventType t,
 			const bool introspectable
 		);
 
 	private:
 		virtual void addEvent(
 			const BusConnection bus,
-			const char* sender,
-			const char* objectPath,
-			const char* interface,
-			GKDBusEvent* event
+			const std::string & objectPath,
+			const std::string & interface,
+			DBusEvent* event
 		) = 0;
 };
 
-} // namespace NSGKDBus
-
-#endif
-
+} // namespace GKDBUS::Events

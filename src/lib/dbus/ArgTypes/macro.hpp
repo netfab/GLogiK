@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,33 +19,32 @@
  *
  */
 
-#ifndef SRC_LIB_DBUS_MSG_GKDBUS_ARGTYPES_MACRO_HPP_
-#define SRC_LIB_DBUS_MSG_GKDBUS_ARGTYPES_MACRO_HPP_
+#pragma once
 
 #include "include/base.hpp"
 
 #include <dbus/dbus.h>
 
-#include "TypeBase.hpp"
 #include "ArgBase.hpp"
+#include "TypeBase.hpp"
 
-#include "uint8.hpp"
 #include "uint16.hpp"
+#include "uint8.hpp"
 
-namespace NSGKDBus
+namespace GKDBUS::Types
 {
 
 class TypeMacro
 	:	virtual private TypeBase,
-		virtual private TypeUInt8,
-		virtual private TypeUInt16
+		virtual private TypeUInt16,
+		virtual private TypeUInt8
 {
 	public:
 		void appendMacro(const GLogiK::macro_type & macro);
 
 	protected:
-		TypeMacro(void) = default;
-		~TypeMacro(void) = default;
+		TypeMacro() = default;
+		~TypeMacro() = default;
 
 		void appendMacro(
 			DBusMessageIter *iter,
@@ -62,16 +61,14 @@ class ArgMacro
 		virtual private ArgUInt16
 {
 	public:
-		static const GLogiK::macro_type getNextMacroArgument(const unsigned int macroSize = 0);
+		static GLogiK::macro_type getNextMacroArgument(unsigned int macroSize = 0);
 
 	protected:
-		ArgMacro(void) = default;
-		~ArgMacro(void) = default;
+		ArgMacro() = default;
+		~ArgMacro() = default;
 
 	private:
 
 };
 
-} // namespace NSGKDBus
-
-#endif
+} // namespace GKDBUS::Types

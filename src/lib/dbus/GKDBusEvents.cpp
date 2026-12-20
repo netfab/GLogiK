@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,216 +19,262 @@
  *
  */
 
-#include <stdexcept>
+#include "config.h"
+
+#include <new> // bad_alloc
+#include <set>
 #include <sstream>
-#include <functional>
+#include <stdexcept>
+#include <string_view>
+#include <utility> // std::pair, std::get (used by structured bindings)
 
 #include "lib/utils/utils.hpp"
 
+#include "events/callback.hpp"
+#include "events/GKDBusEvent.hpp"
+#include "events/SIGs2s.hpp"
+
+#include "GKDBusConnection.hpp"
 #include "GKDBusEvents.hpp"
 
-namespace NSGKDBus
+namespace GKDBUS::Events
 {
 
 using namespace NSGKUtils;
 
 thread_local BusConnection GKDBusEvents::currentBus(BusConnection::GKDBUS_SYSTEM);
 
-GKDBusEvents::GKDBusEvents(const std::string & rootNodePath)
-		: _rootNodePath(rootNodePath)
-{
-}
-
-GKDBusEvents::~GKDBusEvents()
-{
-}
-
-const std::string & GKDBusEvents::getRootNodePath(void) const
-{
-	return _rootNodePath;
-}
-
 void GKDBusEvents::declareIntrospectableSignal(
-	const BusConnection bus,
-	const char* object,
-	const char* interface,
-	const char* name,
-	const std::vector<DBusMethodArgument> & args)
+	const BusConnection eventBus,
+	const std::string & eventObjectPath,
+	const std::string & eventInterface,
+	const std::string & eventName,
+	const std::vector<DBusEventArgument> & args)
 {
-	GKDBusIntrospectableSignal signal(name, args);
-	_DBusIntrospectableSignals[bus][object][interface].push_back(signal);
+	GK_LOG_FUNC
+
+	introspectableSignalEvent* event = nullptr;
+
+	try
+	{
+		event = new introspectableSignalEvent(eventName, args);
+	}
+	catch (const std::bad_alloc& e)
+	{ /* handle new() failure */
+		throw NSGKUtils::GLogiKBadAlloc("DBus event bad allocation");
+	}
+
+	GKLog2(trace, "adding Introspectable signal : ", eventName)
+	_DBusIntrospectableSignals[eventBus][eventObjectPath][eventInterface].push_back(event);
+	_DBusInterfaces.insert(eventInterface);
+	this->exposeIntrospectMethod(eventBus, eventObjectPath);
 }
 
 /*
 void GKDBusEvents::removeMethod(
 	const BusConnection eventBus,
-	const char* eventObjectPath,
-	const char* eventInterface,
-	const char* eventName)
+	const std::string & eventObjectPath,
+	const std::string & eventInterface,
+	const std::string & eventName)
 {
 	this->removeEvent(eventBus, eventObjectPath, eventInterface, eventName);
 }
 */
 
-void GKDBusEvents::removeMethodsInterface(
-	const BusConnection eventBus,
-	const char* eventObjectPath,
-	const char* eventInterface) noexcept
+void GKDBusEvents::removeInterface(
+	const BusConnection bus,
+	const std::string & objectPath,
+	const std::string & interface) noexcept
 {
-	this->removeInterface(eventBus, nullptr, eventObjectPath, eventInterface);
+	this->removeDBusEventsInterface(bus, objectPath, interface);
 }
 
-void GKDBusEvents::removeSignalsInterface(
-	const BusConnection eventBus,
-	const char* eventSender,
-	const char* eventObjectPath,
-	const char* eventInterface) noexcept
-{
-	this->removeInterface(eventBus, eventSender, eventObjectPath, eventInterface);
-}
-
-void GKDBusEvents::clearDBusEvents(void) noexcept
+void GKDBusEvents::removeIntrospectableSignalsInterface(
+	const BusConnection bus,
+	const std::string & objectPath,
+	const std::string & interface) noexcept
 {
 	GK_LOG_FUNC
 
-	for(const auto & [bus, opMap] : _DBusEvents) /* objectPath map */
+	if( this->findInterface(_DBusIntrospectableSignals, bus, objectPath, interface) )
 	{
-		GKLog2(trace, "current bus : ", toUInt(toEnumType(bus)))
-		for(const auto & [objectPath, interMap] : opMap) /* interface map */
+		GKLog4(trace,
+			"removing introspectable signals interface : ", interface,
+			"from bus : ", toUInt(toEnumType(bus))
+		)
+
+		auto & opMap = _DBusIntrospectableSignals[bus][objectPath];
+		for(auto & event : opMap[interface]) /* vector<DBusEvent*> */
 		{
-			GKLog2(trace, "object path : ", objectPath)
-			for(const auto & [interface, pVec ] : interMap) /* vector of pointers */
+			delete event; event = nullptr;
+		}
+		opMap[interface].clear();
+		opMap.erase(interface);
+
+		if( opMap.empty() )
+		{
+			GKLog2(trace, "removing empty object path : ", objectPath)
+			_DBusIntrospectableSignals[bus].erase(objectPath);
+		}
+
+		/* trying to find and remove Introspect method event on standard interface
+		 * we don't want to use ->removeDBusEventsInterface() directly to avoid potential
+		 * warning when interface is not found
+		 */
+		const auto & intr = _FREEDESKTOP_DBUS_INTROSPECTABLE_STANDARD_INTERFACE;
+		if( this->findInterface(_DBusEvents, bus, objectPath, intr) )
+		{
+			auto & opMap = _DBusEvents[bus][objectPath];
+
+			if( opMap.empty() )
 			{
-				GKLog2(trace, "interface : ", interface)
-				for(auto & DBusEvent : pVec)
-					delete DBusEvent;
+				GKLog2(trace, "removing empty object path : ", objectPath)
+				_DBusEvents[bus].erase(objectPath);
 			}
+			else if( (opMap.size() == 1) and (opMap.count(intr) == 1) )
+				this->removeDBusEventsInterface(bus, objectPath, intr);
 		}
 	}
+	else
+	{
+		LOG(warning) << "Interface not found. bus : " << toUInt(toEnumType(bus))
+			<< " - object path : " << objectPath
+			<< " - interface : " << interface;
+	}
+}
 
-	_DBusEvents.clear();
+void GKDBusEvents::clearDBusEvents() noexcept
+{
+	GK_LOG_FUNC
+
+	// lambda
+	auto clear_events_container = [] (DBusEventsContainer & DBusEvents) -> void
+	{
+		for(const auto & [bus, opMap] : DBusEvents) // objectPath map
+		{
+#if DEBUG_GKDBUS
+			GKLog2(trace, "current bus : ", toUInt(toEnumType(bus)))
+#endif
+			for(const auto & [objectPath, interMap] : opMap) // interface map
+			{
+#if DEBUG_GKDBUS
+				GKLog2(trace, "object path : ", objectPath)
+#endif
+				for(const auto & [interface, pVec] : interMap) // vector<DBusEvent*>
+				{
+					unsigned short c = 0;
+#if DEBUG_GKDBUS
+					GKLog2(trace, "interface : ", interface)
+#endif
+					for(auto & event : pVec)
+					{
+						if(event != nullptr)
+						{
+							delete event;
+							c++;
+						}
+					}
+					if(c > 0)
+					{
+						LOG(warning) << c
+							<< " remaining events were freed on interface: " << interface;
+					}
+				}
+			}
+		}
+
+		DBusEvents.clear();
+	};
+
+	clear_events_container(_DBusEvents);
+	clear_events_container(_DBusIntrospectableSignals);
+}
+
+std::string GKDBusEvents::getRootNodeIntrospection() noexcept
+{
+	GK_LOG_FUNC
+
+	GKLog(trace, "introspecting root node")
+
+	return this->introspect("/");
 }
 
 /*
  * private
  */
 
-void GKDBusEvents::removeInterface(
-	const BusConnection eventBus,
-	const char* eventSender,
-	const char* eventObjectPath,
-	const char* eventInterface) noexcept
+bool GKDBusEvents::findInterface(
+	DBusEventsContainer & DBusEvents,
+	const BusConnection bus,
+	const std::string & objectPath,
+	const std::string & interface) noexcept
+{
+	if(DBusEvents.count(bus) == 1)
+		if(DBusEvents[bus].count(objectPath) == 1)
+			if(DBusEvents[bus][objectPath].count(interface) == 1)
+				return true;
+	return false;
+}
+
+void GKDBusEvents::removeDBusEventsInterface(
+	const BusConnection bus,
+	const std::string & objectPath,
+	const std::string & interface) noexcept
 {
 	GK_LOG_FUNC
 
-	auto find_interface = [this, &eventBus, &eventObjectPath, &eventInterface] () -> const bool
-	{
-		if(_DBusEvents.count(eventBus) == 1)
-			if(_DBusEvents[eventBus].count(eventObjectPath) == 1)
-				if(_DBusEvents[eventBus][eventObjectPath].count(eventInterface) == 1)
-					return true;
-		return false;
-	};
-
-	if( find_interface() )
+	if( this->findInterface(_DBusEvents, bus, objectPath, interface) )
 	{
 		GKLog4(trace,
-			"removing interface : ", eventInterface,
-			"from bus : ", toUInt(toEnumType(eventBus))
+			"removing interface : ", interface,
+			"from bus : ", toUInt(toEnumType(bus))
 		)
 
-		auto & objectPathMap = _DBusEvents[eventBus][eventObjectPath];
-		for(auto & DBusEvent : objectPathMap[eventInterface]) /* vector of pointers */
+		auto & opMap = _DBusEvents[bus][objectPath];
+		for(auto & event : opMap[interface]) /* vector<DBusEvent*> */
 		{
 			// if event is a signal, build and remove signal rule match
-			if(DBusEvent->eventType == GKDBusEventType::GKDBUS_EVENT_SIGNAL)
+			if(event->eventType == DBusEventType::DBUS_SIGNAL_EVENT)
 				this->removeSignalRuleMatch(
-					eventBus,
-					eventSender,
-					eventInterface,
-					DBusEvent->eventName.c_str()
+					bus,
+					event->eventSender,
+					interface,
+					event->eventName
 				);
 
-			delete DBusEvent; DBusEvent = nullptr;
+			delete event; event = nullptr;
 		}
-		objectPathMap[eventInterface].clear();
-		objectPathMap.erase(eventInterface);
+		opMap[interface].clear();
+		opMap.erase(interface);
 
-		if( objectPathMap.empty() )
+		/* trying to find and remove Introspect method event on standard interface */
+		const auto & intr = _FREEDESKTOP_DBUS_INTROSPECTABLE_STANDARD_INTERFACE;
+		if( opMap.empty() )
 		{
-			GKLog2(trace, "removing empty object path : ", eventObjectPath)
-			_DBusEvents[eventBus].erase(eventObjectPath);
+			GKLog2(trace, "removing empty object path : ", objectPath)
+			_DBusEvents[bus].erase(objectPath);
 		}
-		else if( (objectPathMap.size() == 1) and
-			(objectPathMap.count(_FREEDESKTOP_DBUS_INTROSPECTABLE_STANDARD_INTERFACE) == 1) )
-		{
-			this->removeInterface(
-				eventBus,
-				nullptr,
-				eventObjectPath,
-				_FREEDESKTOP_DBUS_INTROSPECTABLE_STANDARD_INTERFACE
-			);
-		}
+		else if( (opMap.size() == 1) and (opMap.count(intr) == 1) )
+			this->removeDBusEventsInterface(bus, objectPath, intr);
 	}
 	else
 	{
-		LOG(warning) << "Interface not found. bus: " << toUInt(toEnumType(eventBus))
-			<< " - obj path: " << eventObjectPath
-			<< " - int: " << eventInterface;
+		LOG(warning) << "Interface not found. bus : " << toUInt(toEnumType(bus))
+			<< " - object path : " << objectPath
+			<< " - interface : " << interface;
 	}
-}
-
-const std::string GKDBusEvents::getObjectFromObjectPath(const std::string & objectPath)
-{
-	std::string object;
-	std::istringstream path(objectPath);
-	/* get last part of object path */
-	while(std::getline(path, object, '/')) {}
-#if 0 && DEBUGGING_ON
-	LOG(trace) << "object path: " << objectPath;
-	LOG(trace) << "     object: " << object;
-#endif
-	return object;
-}
-
-const std::string GKDBusEvents::introspectRootNode(void)
-{
-	GK_LOG_FUNC
-
-	GKLog4(	trace, "introspecting root node: ", _rootNodePath, "on bus : ",
-			toUInt(toEnumType(GKDBusEvents::currentBus)))
-
-	std::ostringstream xml;
-
-	xml << "<!DOCTYPE node PUBLIC \"-//freedesktop//DTD D-BUS Object Introspection 1.0//EN\"\n";
-	xml << "		\"http://www.freedesktop.org/standards/dbus/1.0/introspect.dtd\">\n";
-	xml << "<node name=\"" << _rootNodePath << "\">\n";
-
-	try
-	{
-		const auto & bus = _DBusIntrospectableObjects.at(GKDBusEvents::currentBus);
-
-		for(const auto & object : bus)
-			xml << "  <node name=\"" << object << "\"/>\n";
-	}
-	catch (const std::out_of_range& oor)
-	{
-		LOG(warning) << "can't get current bus container";
-	}
-
-	xml << "</node>\n";
-	return xml.str();
 }
 
 /*
 void GKDBusEvents::removeEvent(
 	const BusConnection eventBus,
-	const char* eventObjectPath,
-	const char* eventInterface,
-	const char* eventName)
+	const std::string & eventObjectPath,
+	const std::string & eventInterface,
+	const std::string & eventName)
 {
 	GK_LOG_FUNC
 
+	// lambda
 	auto get_index = [this, &eventBus, &eventObjectPath, &eventInterface, &eventName] ()
 		-> const std::size_t
 	{
@@ -271,16 +317,16 @@ void GKDBusEvents::removeEvent(
 		auto & vec = _DBusEvents[eventBus][eventObjectPath][eventInterface];
 
 		// TODO fix eventSender and check
-		auto & DBusEvent = vec[index];
-		if(DBusEvent->eventType == GKDBusEventType::GKDBUS_EVENT_SIGNAL)
+		auto & event = vec[index];
+		if(event->eventType == DBusEventType::DBUS_SIGNAL_EVENT)
 			this->removeSignalRuleMatch(
 				eventBus,
 				eventSender,
 				eventInterface,
-				DBusEvent->eventName.c_str()
+				event->eventName
 			);
 
-		delete DBusEvent; DBusEvent = nullptr;
+		delete event; event = nullptr;
 		vec.erase(vec.begin() + index);
 	}
 	catch ( const GLogiKExcept & e )
@@ -294,55 +340,57 @@ void GKDBusEvents::removeEvent(
 }
 */
 
+void GKDBusEvents::exposeIntrospectMethod(
+	const BusConnection eventBus,
+	const std::string & eventObjectPath)
+{
+	GK_LOG_FUNC
+
+	try
+	{
+		const auto & bus = _DBusEvents.at(eventBus);
+		const auto & objpath = bus.at(eventObjectPath);
+		objpath.at(_FREEDESKTOP_DBUS_INTROSPECTABLE_STANDARD_INTERFACE);
+	}
+	catch (const std::out_of_range& oor)
+	{
+		GKLog2(trace, "adding Introspect method - object path : ", eventObjectPath)
+
+		/*
+		 * sender is "", because it is only used in addEvent() below when
+		 * eventType == DBUS_SIGNAL_EVENT, but here eventType = DBUS_METHOD_EVENT,
+		 * so sender will be unused
+		 */
+		this->Callback<SIGs2s>::exposeEvent(
+/*               bus */ eventBus,
+/*            sender */ "",
+/*       object path */ eventObjectPath,
+/*   event interface */ _FREEDESKTOP_DBUS_INTROSPECTABLE_STANDARD_INTERFACE,
+/*        event name */ "Introspect",
+/*   event arguments */ { { "s", "xml_data", "out", "xml data representing DBus interfaces" } },
+/*   callback method */ [this](const std::string & op) -> std::string /* lambda */
+/*                   */ {
+/*                   */ 	return this->introspect(op);
+/*                   */ },
+/*        event type */ DBusEventType::DBUS_METHOD_EVENT, /* (method|signal) */
+/* introspectability */ false
+		);
+	}
+}
+
 void GKDBusEvents::addEvent(
 	const BusConnection eventBus,
-	const char* eventSender,
-	const char* eventObjectPath,
-	const char* eventInterface,
-	GKDBusEvent* event)
+	const std::string & eventObjectPath,
+	const std::string & eventInterface,
+	DBusEvent* event)
 {
 	GK_LOG_FUNC
 
 	if(event->introspectable)
-	{
-		try
-		{
-			const auto & bus = _DBusEvents.at(eventBus);
-			const auto & objpath = bus.at(eventObjectPath);
-			objpath.at(_FREEDESKTOP_DBUS_INTROSPECTABLE_STANDARD_INTERFACE);
-		}
-		catch (const std::out_of_range& oor)
-		{
-			GKLog2(trace, "adding Introspectable object path : ", eventObjectPath)
-			_DBusIntrospectableObjects[eventBus].push_back(
-				this->getObjectFromObjectPath(eventObjectPath)
-			);
+		this->exposeIntrospectMethod(eventBus, eventObjectPath);
 
-			this->Callback<SIGs2s>::exposeEvent(
-				eventBus,			/* bus */
-				nullptr,			/* sender (used only if
-									   eventType == GKDBUS_EVENT_SIGNAL below,
-									   unused here --> nullptr) */
-				eventObjectPath,	/* event object path */
-				_FREEDESKTOP_DBUS_INTROSPECTABLE_STANDARD_INTERFACE,	/* event interface */
-				"Introspect",		/* event name */
-				{	{	"s",
-						"xml_data",
-						"out",
-						"xml data representing DBus interfaces"
-					} }, 								/* event arguments */
-				std::bind(
-					&GKDBusEvents::introspect,
-					this,
-					std::placeholders::_1),				/* callback method */
-				GKDBusEventType::GKDBUS_EVENT_METHOD,	/* event type (method|signal) */
-				false									/* introspectability */
-			);
-		}
-	}
-
-	if( event->eventType == GKDBusEventType::GKDBUS_EVENT_SIGNAL )
-		this->addSignalRuleMatch(eventBus, eventSender, eventInterface, event->eventName.c_str());
+	if(event->eventType == DBusEventType::DBUS_SIGNAL_EVENT)
+		this->addSignalRuleMatch(eventBus, event->eventSender, eventInterface, event->eventName);
 
 	_DBusInterfaces.insert(eventInterface);
 	_DBusEvents[eventBus][eventObjectPath][eventInterface].push_back(event);
@@ -368,130 +416,233 @@ void GKDBusEvents::closeXMLInterface(
 		xml << "  </interface>\n";
 }
 
-void GKDBusEvents::eventToXMLMethod(
+void GKDBusEvents::eventToXML(
 	std::ostringstream & xml,
-	const GKDBusEvent* DBusEvent)
+	const DBusEvent* event)
 {
-	if( DBusEvent->eventType == GKDBusEventType::GKDBUS_EVENT_METHOD )
+	if( event->eventType == DBusEventType::DBUS_METHOD_EVENT )
 	{
-		xml << "    <method name=\"" << DBusEvent->eventName << "\">\n";
-		for(const auto & arg : DBusEvent->arguments)
+		xml << "    <method name=\"" << event->eventName << "\">\n";
+		for(const auto & arg : event->arguments)
 		{
 			xml << "      <!-- " << arg.comment << " -->\n";
 			xml << "      <arg type=\"" << arg.type << "\" ";
-			if( ! arg.name.empty() ) /* name attribute on arguments is optional */
+			if( ! arg.name.empty() ) // name attribute on arguments is optional
 				xml << "name=\"" << arg.name << "\" ";
 			xml << "direction=\"" << arg.direction << "\" />\n";
 		}
 		xml << "    </method>\n";
 	}
-}
 
-void GKDBusEvents::signalToXMLSignal(
-	std::ostringstream & xml,
-	const GKDBusIntrospectableSignal & signal)
-{
-	xml << "    <signal name=\"" << signal.name << "\">\n";
-	for(const auto & arg : signal.arguments)
+	if( event->eventType == DBusEventType::DBUS_SIGNAL_EVENT )
 	{
-		xml << "      <!-- " << arg.comment << " -->\n";
-		xml << "      <arg type=\"" << arg.type << "\" ";
-		if( ! arg.name.empty() ) /* name attribute on arguments is optional */
-			xml << "name=\"" << arg.name << "\" ";
-			//xml << "direction=\"out\" />\n";
-		xml << "/>\n";
+		xml << "    <signal name=\"" << event->eventName << "\">\n";
+		for(const auto & arg : event->arguments)
+		{
+			xml << "      <!-- " << arg.comment << " -->\n";
+			xml << "      <arg type=\"" << arg.type << "\" ";
+			if( ! arg.name.empty() ) // name attribute on arguments is optional
+				xml << "name=\"" << arg.name << "\" ";
+			xml << "direction=\"out\" />\n"; // force direction to out
+			//xml << "/>\n";
+		}
+		xml << "    </signal>\n";
 	}
-	xml << "    </signal>\n";
 }
 
-const std::string GKDBusEvents::introspect(const std::string & askedObjectPath)
+std::string GKDBusEvents::introspect(const std::string & askedObjectPath)
 {
 	GK_LOG_FUNC
 
-	GKLog2(trace, "object path asked : ", askedObjectPath)
+	GKLog2(trace, "asked object path : ", askedObjectPath)
 
-	if( askedObjectPath == _rootNodePath )
-		return this->introspectRootNode();
-
+	std::set<std::string> xmlNodes;
 	std::ostringstream xml;
 
 	xml << "<!DOCTYPE node PUBLIC \"-//freedesktop//DTD D-BUS Object Introspection 1.0//EN\"\n";
 	xml << "		\"http://www.freedesktop.org/standards/dbus/1.0/introspect.dtd\">\n";
 	xml << "<node name=\"" << askedObjectPath << "\">\n";
 
+	// lambda
+	auto xml_stream = [&xml] () -> const std::string
+	{
+		xml << "</node>\n";
+		return xml.str();
+	};
+
+	// check that asked object path is valid
+	// https://dbus.freedesktop.org/doc/dbus-specification.html#message-protocol-marshaling-object-path
+	{
+		std::string::size_type n;
+		n = askedObjectPath.find("//");
+		const char & last = askedObjectPath.back();
+		if(( (n != std::string::npos) or (last == '/') ) and (askedObjectPath != "/"))
+		{
+			LOG(warning) << "asked object path is not valid: '" << askedObjectPath << "'";
+			return xml_stream();
+		}
+	}
+
 	for(const auto & DBusInterface : _DBusInterfaces)
 	{
+
+#if DEBUG_GKDBUS
 		GKLog2(trace, "DBus Interface: ", DBusInterface)
+#endif
 
 		bool interfaceOpened = false;
 
-		try
+		// lambda
+		auto build_xml_string = [&] (DBusEventsContainer & DBusEvents, const bool wantSignals)
+			-> void
 		{
-			const auto & opMap = _DBusEvents.at(GKDBusEvents::currentBus); /* objectPath map */
-			for(const auto & [objectPath, interMap] : opMap) /* interface map */
-			{
-				/* object path must match */
-				if( askedObjectPath != objectPath )
-					continue;
-				for(const auto & [interface, pVec ] : interMap) /* vector of pointers */
-				{
-					if( DBusInterface == interface  )
-					{
-						this->openXMLInterface(xml, interfaceOpened, DBusInterface);
-						for(const auto & DBusEvent : pVec)
-							this->eventToXMLMethod(xml, DBusEvent);
-					}
-				}
-			}
-		}
-		catch (const std::out_of_range& oor)
-		{
-			GKLog2(trace,
-				"can't iterate over DBusEvents. No bus container: ",
-				toUInt(toEnumType(GKDBusEvents::currentBus))
-			)
-		}
+			try
+			{ // <<<
+				const auto & opMap = DBusEvents.at(GKDBusEvents::currentBus); // objectPath map
 
-		try
-		{
-			const auto & opMap =
-				_DBusIntrospectableSignals.at(GKDBusEvents::currentBus); /* objectPath map */
-			for(const auto & [objectPath, interMap] : opMap) /* interface map */
-			{
-				/* object path must match */
-				if( askedObjectPath != objectPath )
-					continue;
-				for(const auto & [interface, oVec ] : interMap) /* vector of objects */
-				{
-					if( DBusInterface == interface )
-					{
-						this->openXMLInterface(xml, interfaceOpened, DBusInterface);
-						for(const auto & signal : oVec)
-							this->signalToXMLSignal(xml, signal);
+				for(const auto & [objectPath, interMap] : opMap) // interface map
+				{ // <<<
+					std::string op(objectPath);
+
+					if(askedObjectPath != objectPath)
+					{ // if this does not match ...
+						std::string::size_type n;
+						n = objectPath.find(askedObjectPath); // ... and is not a substring ...
+						if(n == std::string::npos)
+							continue; // ... then jumps to next loop iteration ...
+
+						op.erase(n, askedObjectPath.size());
 					}
-				}
+
+					for(const auto & [interface, pVec] : interMap) // vector of pointers
+					{
+#if DEBUG_GKDBUS
+						GKLog6(trace,
+							"	interface: ", interface,
+							"object path: ", objectPath, "op: ", op
+						)
+#endif
+
+						if(DBusInterface != interface)
+							continue;
+
+						if(askedObjectPath != objectPath)
+						{ // <<< if this does not match (again) ...
+							bool skip_op = false; // skip current object path
+
+							if(askedObjectPath != "/")
+							{
+								try
+								{
+									if(op.at(0) == '/')
+										op.erase(0, 1); // erasing leading '/'
+									else
+										skip_op = true;
+								}
+								catch (const std::out_of_range& oor)
+								{
+									LOG(warning) << "logical error 1, wrong object path ?";
+									skip_op = true;
+								}
+							}
+
+							if( ! skip_op )
+							{ // <<< adding object path node
+								{
+									const std::string_view op_view(op);
+									// trying to find next '/'
+									const std::string::size_type n = op_view.find('/');
+									if(n != std::string::npos)
+										op = op_view.substr(0, n);
+								}
+
+								if(xmlNodes.find(op) == xmlNodes.end())
+								{ // <<< adding new node
+									// may add introspectable signals to xml stream
+									skip_op = ! wantSignals;
+
+									if(skip_op)
+									{
+										for(const auto & event : pVec) // vector<DBusEvent*>
+										{ // we want to find at least one method on this interface
+											if(event->eventType == DBusEventType::DBUS_METHOD_EVENT)
+											{
+												skip_op = false;
+												break;
+											}
+										}
+									}
+
+									if( ! skip_op )
+									{
+										const auto [iter, success] = xmlNodes.insert(op);
+										if( ! success )
+										{
+											LOG(warning) << "node insertion failure: " << op;
+										}
+										else
+										{
+											xml << "	<node name=\"" << op << "\"/>\n";
+#if DEBUG_GKDBUS
+											GKLog2(trace, "		node appended : ", op)
+#endif
+										}
+									}
+#if DEBUG_GKDBUS
+									else
+									{
+										GKLog2(trace, "		node skipped (no method found) : ", op)
+									}
+#endif
+								} // >>>
+#if DEBUG_GKDBUS
+								else
+								{
+									GKLog2(trace, "		node already inserted : ", op)
+								}
+#endif
+							} // >>>
+						} // >>>
+						else
+						{
+							this->openXMLInterface(xml, interfaceOpened, interface);
+							for(const auto & event : pVec) // vector<DBusEvent*>
+								this->eventToXML(xml, event);
+						}
+					}
+				} // >>> for
+			} // >>>
+			catch (const std::out_of_range& oor)
+			{
+#if DEBUG_GKDBUS
+				GKLog2(trace,
+					"can't iterate over DBus events container. Current bus: ",
+					toUInt(toEnumType(GKDBusEvents::currentBus))
+				)
+#endif
 			}
-		}
-		catch (const std::out_of_range& oor)
-		{
-			GKLog2(trace,
-				"can't iterate over DBusIntrospectableSignals. No bus container: ",
-				toUInt(toEnumType(GKDBusEvents::currentBus))
-			)
-		}
+		};
+
+#if DEBUG_GKDBUS
+		GKLog(trace, "iterating over DBusEvents")
+#endif
+		build_xml_string(_DBusEvents, false);
+
+#if DEBUG_GKDBUS
+		GKLog(trace, "iterating over IntrospectableSignals")
+#endif
+		build_xml_string(_DBusIntrospectableSignals, true);
 
 		this->closeXMLInterface(xml, interfaceOpened);
 	}
 
-	xml << "</node>\n";
-
-	return xml.str();
+	return xml_stream();
 }
 
-const std::string GKDBusEvents::buildSignalRuleMatch(
-	const char* sender,
-	const char* interface,
-	const char* eventName) noexcept
+std::string GKDBusEvents::buildSignalRuleMatch(
+	const std::string & sender,
+	const std::string & interface,
+	const std::string & eventName) noexcept
 {
 	std::string rule = "type='signal',sender='";
 	rule += sender;
@@ -505,9 +656,9 @@ const std::string GKDBusEvents::buildSignalRuleMatch(
 
 void GKDBusEvents::addSignalRuleMatch(
 	const BusConnection eventBus,
-	const char* sender,
-	const char* interface,
-	const char* eventName) noexcept
+	const std::string & sender,
+	const std::string & interface,
+	const std::string & eventName) noexcept
 {
 	GK_LOG_FUNC
 
@@ -527,14 +678,14 @@ void GKDBusEvents::addSignalRuleMatch(
 	dbus_bus_add_match(connection, rule.c_str(), nullptr);
 	dbus_connection_flush(connection);
 
-	GKLog2(trace, "added DBus signal match rule : ", eventName)
+	GKLog2(trace, "added : ", eventName)
 }
 
 void GKDBusEvents::removeSignalRuleMatch(
 	const BusConnection eventBus,
-	const char* sender,
-	const char* interface,
-	const char* eventName) noexcept
+	const std::string & sender,
+	const std::string & interface,
+	const std::string & eventName) noexcept
 {
 	GK_LOG_FUNC
 
@@ -554,10 +705,9 @@ void GKDBusEvents::removeSignalRuleMatch(
 	dbus_bus_remove_match(connection, rule.c_str(), nullptr);
 	dbus_connection_flush(connection);
 
-	GKLog2(trace, "removed DBus signal match rule : ", eventName)
+	GKLog2(trace, "removed : ", eventName)
 }
 
 /* -- */
 
-} // namespace NSGKDBus
-
+} // namespace GKDBUS::Events

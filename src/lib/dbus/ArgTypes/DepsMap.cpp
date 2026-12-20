@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,11 +19,25 @@
  *
  */
 
+#include <cstdint>
+
+#include <string>
+#include <utility>
+#include <vector>
+
+#include <dbus/dbus-protocol.h> // DBUS_TYPE_* friends
+#include <dbus/dbus.h>
+
 #include "lib/utils/utils.hpp"
+
+#include "TypeBase.hpp" // TypeBase
+#include "string.hpp"   // ArgString
+#include "uint64.hpp"   // ArgUInt64
+#include "uint8.hpp"    // ArgUInt8
 
 #include "DepsMap.hpp"
 
-namespace NSGKDBus
+namespace GKDBUS::Types
 {
 
 using namespace NSGKUtils;
@@ -66,11 +80,9 @@ void TypeGKDepsMap::appendGKDepsMap(
 
 	try
 	{
-		for(const auto & x : depsMap)
+		//  const auto & [GKBinary, GKDepsArray_type]
+		for(const auto & [binary, deps] : depsMap)
 		{
-			const auto & bin = x.first;   // GLogiK::GKBinary
-			const auto & deps = x.second; // GLogiK::GKDepsArray_type
-
 			DBusMessageIter itStruct_1;
 
 			/*
@@ -85,7 +97,7 @@ void TypeGKDepsMap::appendGKDepsMap(
 				throw GKDBusMessageWrongBuild(TypeBase::appendFailure);
 			}
 
-			this->appendUInt8(&itStruct_1, toEnumType(bin));
+			this->appendUInt8(&itStruct_1, toEnumType(binary));
 			this->appendUInt64(&itStruct_1, deps.size()); // vector size
 
 			try
@@ -197,7 +209,7 @@ void TypeGKDepsMap::appendGKDepsMap(
 /*
  * helper function to get GKBinary
  */
-const GLogiK::GKBinary ArgGKBinary::getNextGKBinaryArgument(void)
+GLogiK::GKBinary ArgGKBinary::getNextGKBinaryArgument()
 {
 	GK_LOG_FUNC
 
@@ -205,7 +217,7 @@ const GLogiK::GKBinary ArgGKBinary::getNextGKBinaryArgument(void)
 
 	try
 	{
-		const uint8_t value = ArgUInt8::getNextByteArgument();
+		const std::uint8_t value = ArgUInt8::getNextByteArgument();
 
 		if(value > toEnumType(GLogiK::GKBinary::GK_GUI_QT))
 			throw GLogiKExcept("wrong GKBinary value");
@@ -227,7 +239,7 @@ const GLogiK::GKBinary ArgGKBinary::getNextGKBinaryArgument(void)
 /*
  * helper function to rebuild GKDepsMap_type map
  */
-const GLogiK::GKDepsMap_type ArgGKDepsMap::getNextGKDepsMapArgument(void)
+GLogiK::GKDepsMap_type ArgGKDepsMap::getNextGKDepsMapArgument()
 {
 	GK_LOG_FUNC
 
@@ -237,16 +249,16 @@ const GLogiK::GKDepsMap_type ArgGKDepsMap::getNextGKDepsMapArgument(void)
 
 	try
 	{
-		const uint64_t depsMapSize = ArgUInt64::getNextUInt64Argument();
+		const std::uint64_t depsMapSize = ArgUInt64::getNextUInt64Argument();
 
-		uint64_t i = 0;
+		std::uint64_t i = 0;
 		while(i < depsMapSize)
 		{
 			GLogiK::GKBinary bin = ArgGKBinary::getNextGKBinaryArgument();
 			GLogiK::GKDepsArray_type depsArray;
 
-			const uint64_t depsArraySize = ArgUInt64::getNextUInt64Argument();
-			uint64_t j = 0;
+			const std::uint64_t depsArraySize = ArgUInt64::getNextUInt64Argument();
+			std::uint64_t j = 0;
 			while(j < depsArraySize)
 			{
 				const std::string dependency = ArgString::getNextStringArgument();
@@ -271,4 +283,4 @@ const GLogiK::GKDepsMap_type ArgGKDepsMap::getNextGKDepsMapArgument(void)
 	return depsMap;
 }
 
-} // namespace NSGKDBus
+} // namespace GKDBUS::Types

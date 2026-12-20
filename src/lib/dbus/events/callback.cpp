@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,9 +19,13 @@
  *
  */
 
+#include "SIGs2s.hpp" // SIGs2s
+
+#include "GKDBusEvent.hpp"   // DBusEventArgument
+#include "callbackEvent.hpp"
 #include "callback.hpp"
 
-namespace NSGKDBus
+namespace GKDBUS::Events
 {
 
 /*
@@ -31,46 +35,46 @@ namespace NSGKDBus
 /*
 void Callback<SIGs2s>::exposeMethod(
 		const BusConnection bus,
-		const char* objectPath,
-		const char* interface,
-		const char* eventName,
-		const std::vector<DBusMethodArgument> & args,
+		const std::string & objectPath,
+		const std::string & interface,
+		const std::string & eventName,
+		const std::vector<DBusEventArgument> & args,
 		SIGs2s callback
 	)
 {
 	this->exposeEvent(
 		bus,
-		nullptr,
+		"",
 		objectPath,
 		interface,
 		eventName,
 		args,
 		callback,
-		GKDBusEventType::GKDBUS_EVENT_METHOD,
+		DBusEventType::DBUS_METHOD_EVENT,
 		true
 	);
 }
 
 void Callback<SIGs2s>::receiveSignal(
 		const BusConnection bus,
-		const char* sender,
-		const char* objectPath,
-		const char* interface,
-		const char* eventName,
-		const std::vector<DBusMethodArgument> & args,
+		const std::string & eventSender,
+		const std::string & objectPath,
+		const std::string & interface,
+		const std::string & eventName,
+		const std::vector<DBusEventArgument> & args,
 		SIGs2s callback
 	)
 {
 	// signals declared as events with callback functions are not introspectable
 	this->exposeEvent(
 		bus,
-		sender,
+		eventSender,
 		objectPath,
 		interface,
 		eventName,
 		args,
 		callback,
-		GKDBusEventType::GKDBUS_EVENT_SIGNAL,
+		DBusEventType::DBUS_SIGNAL_EVENT,
 		false
 	);
 }
@@ -78,27 +82,28 @@ void Callback<SIGs2s>::receiveSignal(
 
 void Callback<SIGs2s>::exposeEvent(
 		const BusConnection bus,
-		const char* sender,
-		const char* objectPath,
-		const char* interface,
-		const char* eventName,
-		const std::vector<DBusMethodArgument> & args,
+		const std::string & eventSender,
+		const std::string & objectPath,
+		const std::string & interface,
+		const std::string & eventName,
+		const std::vector<DBusEventArgument> & args,
 		SIGs2s callback,
-		GKDBusEventType eventType,
+		DBusEventType eventType,
 		const bool introspectable)
 {
 	GKDBusEvent* event = nullptr;
 	try
 	{
-		event = new callbackEvent<SIGs2s>(eventName, args, callback, eventType, introspectable);
+		event = new callbackEvent<SIGs2s>(
+						eventName, eventSender,	args, callback, eventType, introspectable);
 	}
 	catch (const std::bad_alloc& e)
 	{ /* handle new() failure */
 		throw NSGKUtils::GLogiKBadAlloc("DBus event bad allocation");
 	}
 
-	this->addEvent(bus, sender, objectPath, interface, event);
+	this->addEvent(bus, objectPath, interface, event);
 }
 
-} // namespace NSGKDBus
+} // namespace GKDBUS::Events
 

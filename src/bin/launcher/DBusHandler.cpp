@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,56 +19,50 @@
  *
  */
 
-#include <new>
-#include <functional>
-#include <thread>
+#include "config.h"
 
-#include <config.h>
+#include <string>
+#include <vector>
 
 #include "lib/utils/utils.hpp"
 #include "lib/shared/glogik.hpp"
 
 #include "DBusHandler.hpp"
 
-namespace chr = std::chrono;
-
 namespace GLogiK
 {
 
 using namespace NSGKUtils;
 
-DBusHandler::DBusHandler(NSGKDBus::GKDBus* pDBus)
-	:	_tenSeconds(chr::duration<int>(10)),
-		_pDBus(pDBus)
+DBusHandler::DBusHandler(GKDBus* pDBus)
+	:	_pDBus(pDBus)
 {
 	this->initializeGKDBusSignals();
-
-	/* initializing first time point */
-	_lastCall = chr::steady_clock::now();
-	{
-		chr::steady_clock::duration elevenSeconds(chr::duration<int>(11));
-		_lastCall -= elevenSeconds;
-	}
 
 	/* spawn desktop service on start */
 	this->spawnService(100);
 }
 
-DBusHandler::~DBusHandler(void)
+DBusHandler::~DBusHandler()
 {
+	GK_LOG_FUNC
+
+	this->cleanGKDBusEvents();
 }
 
-void DBusHandler::cleanDBusRequests(void)
+void DBusHandler::cleanGKDBusEvents() noexcept
 {
-	_pDBus->removeSignalsInterface(_sessionBus,
-		GLOGIK_DESKTOP_QT5_DBUS_BUS_CONNECTION_NAME,
-		GLOGIK_DESKTOP_QT5_SESSION_DBUS_OBJECT_PATH,
-		GLOGIK_DESKTOP_QT5_SESSION_DBUS_INTERFACE);
+	GK_LOG_FUNC
 
-	_pDBus->removeSignalsInterface(_sessionBus,
-		GLOGIK_DESKTOP_SERVICE_DBUS_BUS_CONNECTION_NAME,
-		GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_OBJECT_PATH,
-		GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_INTERFACE);
+	GKLog(trace, "cleaning GKDBus events")
+
+	_pDBus->removeInterface(_sessionBus,
+		LIBShared::GLOGIK_DESKTOP_QT_SESSION_DBUS_OBJECT_PATH,
+		LIBShared::GLOGIK_DESKTOP_QT_SESSION_DBUS_INTERFACE);
+
+	_pDBus->removeInterface(_sessionBus,
+		LIBShared::GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_OBJECT_PATH,
+		LIBShared::GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_INTERFACE);
 }
 
 /*
@@ -82,61 +76,49 @@ void DBusHandler::cleanDBusRequests(void)
  *
  */
 
-void DBusHandler::initializeGKDBusSignals(void)
+void DBusHandler::initializeGKDBusSignals()
 {
-	_pDBus->NSGKDBus::Callback<SIGq2v>::receiveSignal(
+	// lambda
+	auto spawn_service = [this] (const std::uint16_t delay) -> void
+	{
+		this->spawnService(delay);
+	};
+
+	_pDBus->GKDBUS::Events::Callback<SIGq2v>::receiveSignal(
 		_sessionBus,
-		GLOGIK_DESKTOP_SERVICE_DBUS_BUS_CONNECTION_NAME,
-		GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_OBJECT_PATH,
-		GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_INTERFACE,
-		GK_DBUS_LAUNCHER_SIGNAL_SERVICE_START_REQUEST,
+		LIBShared::GLOGIK_DESKTOP_SERVICE_DBUS_BUS_CONNECTION_NAME,
+		LIBShared::GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_OBJECT_PATH,
+		LIBShared::GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_INTERFACE,
+		LIBShared::GK_DBUS_LAUNCHER_SIGNAL_SERVICE_START_REQUEST,
 		{ {"q", "sleep_ms", "in", "sleeping time in milliseconds before spawning service"} },
-		std::bind(&DBusHandler::spawnService, this, std::placeholders::_1)
+		spawn_service
 	);
 
-	_pDBus->NSGKDBus::Callback<SIGq2v>::receiveSignal(
+	_pDBus->GKDBUS::Events::Callback<SIGq2v>::receiveSignal(
 		_sessionBus,
-		GLOGIK_DESKTOP_QT5_DBUS_BUS_CONNECTION_NAME,
-		GLOGIK_DESKTOP_QT5_SESSION_DBUS_OBJECT_PATH,
-		GLOGIK_DESKTOP_QT5_SESSION_DBUS_INTERFACE,
-		GK_DBUS_LAUNCHER_SIGNAL_SERVICE_START_REQUEST,
+		LIBShared::GLOGIK_DESKTOP_QT_DBUS_BUS_CONNECTION_NAME,
+		LIBShared::GLOGIK_DESKTOP_QT_SESSION_DBUS_OBJECT_PATH,
+		LIBShared::GLOGIK_DESKTOP_QT_SESSION_DBUS_INTERFACE,
+		LIBShared::GK_DBUS_LAUNCHER_SIGNAL_SERVICE_START_REQUEST,
 		{ {"q", "sleep_ms", "in", "sleeping time in milliseconds before spawning service"} },
-		std::bind(&DBusHandler::spawnService, this, std::placeholders::_1)
+		spawn_service
 	);
 }
 
-void DBusHandler::spawnService(const uint16_t timelapse)
+void DBusHandler::spawnService(const std::uint16_t delay)
 {
 	GK_LOG_FUNC
 
-	using steady = chr::steady_clock;
-
 	LOG(info)	<< "received signal: " << __func__;
-	LOG(info)	<< "sleeping " << timelapse
-				<< " milliseconds before trying to spawn " << GLOGIKS_DESKTOP_SERVICE_NAME;
-	std::this_thread::sleep_for(chr::milliseconds(timelapse));
 
-	const steady::time_point now = steady::now();
-	const steady::duration timeLapse = now - _lastCall;
-	if(timeLapse > _tenSeconds)
-	{
-		_lastCall = now;
-
-		std::vector<std::string> args;
+	std::vector<std::string> args;
 
 #if DEBUGGING_ON
-		if(GKLogging::GKDebug)
-			args.push_back("-D");
+	if(GKLogging::GKDebug)
+		args.push_back("-D");
 #endif
 
-		process::runCommand(GLOGIKS_DESKTOP_SERVICE_NAME, args);
-	}
-	else
-	{
-		double nsec = static_cast<double>(timeLapse.count()) *
-			steady::period::num / steady::period::den;
-		LOG(info) << "time lapse since last call : " << nsec << " seconds - ignoring";
-	}
+	process::runDelayedCommand(LIBShared::GLOGIK_DESKTOP_SERVICE_NAME, args, delay);
 }
 
 } // namespace GLogiK

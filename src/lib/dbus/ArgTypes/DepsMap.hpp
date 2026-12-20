@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,34 +19,33 @@
  *
  */
 
-#ifndef SRC_LIB_DBUS_ARG_GKDBUS_ARGTYPES_GKDEPS_MAP_HPP_
-#define SRC_LIB_DBUS_ARG_GKDBUS_ARGTYPES_GKDEPS_MAP_HPP_
+#pragma once
 
 #include <dbus/dbus.h>
 
-#include "TypeBase.hpp"
 #include "ArgBase.hpp"
-#include "uint8.hpp"
-#include "uint64.hpp"
+#include "TypeBase.hpp"
 #include "string.hpp"
+#include "uint64.hpp"
+#include "uint8.hpp"
 
 #include "include/DepsMap.hpp"
 
-namespace NSGKDBus
+namespace GKDBUS::Types
 {
 
 class TypeGKDepsMap
 	:	virtual private TypeBase,
-		virtual private TypeUInt8,
+		virtual private TypeString,
 		virtual private TypeUInt64,
-		virtual private TypeString
+		virtual private TypeUInt8
 {
 	public:
 		void appendGKDepsMap(const GLogiK::GKDepsMap_type & depsMap);
 
 	protected:
-		TypeGKDepsMap(void) = default;
-		~TypeGKDepsMap(void) = default;
+		TypeGKDepsMap() = default;
+		~TypeGKDepsMap() = default;
 
 		void appendGKDepsMap(
 			DBusMessageIter *iter,
@@ -60,11 +59,11 @@ class ArgGKBinary
 	:	virtual private ArgUInt8
 {
 	public:
-		static const GLogiK::GKBinary getNextGKBinaryArgument(void);
+		static GLogiK::GKBinary getNextGKBinaryArgument();
 
 	protected:
-		ArgGKBinary(void) = default;
-		~ArgGKBinary(void) = default;
+		ArgGKBinary() = default;
+		~ArgGKBinary() = default;
 
 	private:
 
@@ -77,15 +76,13 @@ class ArgGKDepsMap
 		virtual private ArgString
 {
 	public:
-		static const GLogiK::GKDepsMap_type getNextGKDepsMapArgument(void);
+		static GLogiK::GKDepsMap_type getNextGKDepsMapArgument();
 
 	protected:
-		ArgGKDepsMap(void) = default;
-		~ArgGKDepsMap(void) = default;
+		ArgGKDepsMap() = default;
+		~ArgGKDepsMap() = default;
 
 	private:
 };
 
-} // namespace NSGKDBus
-
-#endif
+} // namespace GKDBUS::Types

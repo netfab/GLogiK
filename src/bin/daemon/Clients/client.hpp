@@ -1,0 +1,100 @@
+/*
+ *
+ *	This file is part of GLogiK project.
+ *	GLogiK, daemon to handle special features on gaming keyboards
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
+ *
+ *	This program is free software: you can redistribute it and/or modify
+ *	it under the terms of the GNU General Public License as published by
+ *	the Free Software Foundation, either version 3 of the License, or
+ *	(at your option) any later version.
+ *
+ *	This program is distributed in the hope that it will be useful,
+ *	but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ *	GNU General Public License for more details.
+ *
+ *	You should have received a copy of the GNU General Public License
+ *	along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ *
+ */
+
+#pragma once
+
+#include <cstdint>
+
+#include <string>
+#include <map>
+
+#include "lib/shared/deviceProperties.hpp"
+
+namespace Managers::Devices
+{
+	class DevicesManager;
+}
+
+namespace Managers::Clients
+{
+
+class Client
+{
+	private:
+		using DevicesManager = Managers::Devices::DevicesManager;
+
+	public:
+		Client(
+			const std::string & objectPath,
+			DevicesManager* const pDevicesManager
+		);
+		~Client();
+
+		const std::string & getSessionObjectPath() const;
+		const std::string & getSessionCurrentState() const;
+		void updateSessionState(
+			const std::string & newState
+		);
+		void uncheck();
+		bool isAlive() const;
+		bool isReady() const;
+		void setReady();
+
+		void initializeDevice(
+			DevicesManager* const pDevicesManager,
+			const std::string & devID
+		);
+		bool deleteDevice(
+			const std::string & devID
+		);
+		bool setDeviceBacklightColor(
+			const std::string & devID,
+			std::uint8_t r,
+			std::uint8_t g,
+			std::uint8_t b
+		);
+
+		void setDeviceActiveUser(
+			const std::string & devID,
+			DevicesManager* const pDevicesManager
+		);
+
+		bool setDeviceLCDPluginsMask(
+			const std::string & devID,
+			std::uint8_t maskID,
+			std::uint64_t mask
+		);
+
+	protected:
+
+	private:
+		std::string _sessionState;
+		const std::string _sessionObjectPath;
+		std::map<std::string, LIBShared::clientDevice> _devices;
+		bool _check;
+		bool _ready;
+
+		void initializeDevices(
+			DevicesManager* const pDevicesManager
+		);
+};
+
+} // namespace Managers::Clients

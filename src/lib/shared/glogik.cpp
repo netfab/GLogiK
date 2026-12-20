@@ -1,9 +1,8 @@
-
 /*
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -20,216 +19,100 @@
  *
  */
 
-#include <stdexcept>
+#include <array>
 #include <iomanip>
+#include <sstream>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
 
 #include "lib/utils/utils.hpp"
 
+#include "include/base.hpp"
+
 #include "glogik.hpp"
 
-namespace GLogiK
+namespace LIBShared
 {
 
-c_str CONST_STRING_CLIENT				= "client : ";
-c_str CONST_STRING_DEVICE				= "device : ";
-c_str CONST_STRING_UNKNOWN_CLIENT		= "unknown client : ";
-c_str CONST_STRING_UNKNOWN_DEVICE		= "unknown device : ";
+c_str GLOGIK_DAEMON_NAME					= "GLogiKd";
+c_str GLOGIK_DESKTOP_SERVICE_NAME			= "GLogiKs";
+c_str GLOGIK_DESKTOP_SERVICE_LAUNCHER_NAME	= "GKsLauncher";
+c_str GLOGIK_QT_GUI_NAME					= "GKcQt";
+
 c_str CONST_STRING_METHOD_CALL_FAILURE	= " method call failure : ";
 c_str CONST_STRING_METHOD_REPLY_FAILURE	= " method reply failure : ";
 
-/* M Keys */
-c_str M_KEY_M0	= "M0"; // virtual key
-c_str M_KEY_M1	= "M1";
-c_str M_KEY_M2	= "M2";
-c_str M_KEY_M3	= "M3";
-
-/* G Keys */
-c_str G_KEY_G1	= "G1";
-c_str G_KEY_G2	= "G2";
-c_str G_KEY_G3	= "G3";
-c_str G_KEY_G4	= "G4";
-c_str G_KEY_G5	= "G5";
-c_str G_KEY_G6	= "G6";
-c_str G_KEY_G7	= "G7";
-c_str G_KEY_G8	= "G8";
-c_str G_KEY_G9	= "G9";
-c_str G_KEY_G10 = "G10";
-c_str G_KEY_G11 = "G11";
-c_str G_KEY_G12 = "G12";
-c_str G_KEY_G13 = "G13";
-c_str G_KEY_G14 = "G14";
-c_str G_KEY_G15 = "G15";
-c_str G_KEY_G16 = "G16";
-c_str G_KEY_G17 = "G17";
-c_str G_KEY_G18 = "G18";
-
-/* LCD Keys */
-c_str LCD_KEY_L1 = "L1";
-c_str LCD_KEY_L2 = "L2";
-c_str LCD_KEY_L3 = "L3";
-c_str LCD_KEY_L4 = "L4";
-c_str LCD_KEY_L5 = "L5";
-
-/* Media Keys */
-c_str XF86_AUDIO_NEXT			= "XF86AudioNext";
-c_str XF86_AUDIO_PREV			= "XF86AudioPrev";
-c_str XF86_AUDIO_STOP			= "XF86AudioStop";
-c_str XF86_AUDIO_PLAY			= "XF86AudioPlay";
-c_str XF86_AUDIO_MUTE			= "XF86AudioMute";
-c_str XF86_AUDIO_RAISE_VOLUME	= "XF86AudioRaiseVolume";
-c_str XF86_AUDIO_LOWER_VOLUME	= "XF86AudioLowerVolume";
-
 /* --- ---- --- */
 
-c_str KEY_LIGHT		= "";
-c_str M_KEY_MR		= "";
-c_str MUTE_HEADSET	= "";
-c_str MUTE_MICRO	= "";
-
-/* --- ---- --- */
-
-const std::map<Keys, c_str> keysNamesMap =
+std::string_view getGKeyName(const GLogiK::GKeysID keyID)
 {
-	{ Keys::GK_KEY_M1, M_KEY_M1 },
-	{ Keys::GK_KEY_M2, M_KEY_M2 },
-	{ Keys::GK_KEY_M3, M_KEY_M3 },
-	/* -- */
-	{ Keys::GK_KEY_G1, G_KEY_G1 },
-	{ Keys::GK_KEY_G2, G_KEY_G2 },
-	{ Keys::GK_KEY_G3, G_KEY_G3 },
-	{ Keys::GK_KEY_G4, G_KEY_G4 },
-	{ Keys::GK_KEY_G5, G_KEY_G5 },
-	{ Keys::GK_KEY_G6, G_KEY_G6 },
-	{ Keys::GK_KEY_G7, G_KEY_G7 },
-	{ Keys::GK_KEY_G8, G_KEY_G8 },
-	{ Keys::GK_KEY_G9, G_KEY_G9 },
-	{ Keys::GK_KEY_G10, G_KEY_G10 },
-	{ Keys::GK_KEY_G11, G_KEY_G11 },
-	{ Keys::GK_KEY_G12, G_KEY_G12 },
-	{ Keys::GK_KEY_G13, G_KEY_G13 },
-	{ Keys::GK_KEY_G14, G_KEY_G14 },
-	{ Keys::GK_KEY_G15, G_KEY_G15 },
-	{ Keys::GK_KEY_G16, G_KEY_G16 },
-	{ Keys::GK_KEY_G17, G_KEY_G17 },
-	{ Keys::GK_KEY_G18, G_KEY_G18 },
-	/* -- */
-	{ Keys::GK_KEY_L1, LCD_KEY_L1 },
-	{ Keys::GK_KEY_L2, LCD_KEY_L2 },
-	{ Keys::GK_KEY_L3, LCD_KEY_L3 },
-	{ Keys::GK_KEY_L4, LCD_KEY_L4 },
-	{ Keys::GK_KEY_L5, LCD_KEY_L5 },
-	/* -- */
-	{ Keys::GK_KEY_AUDIO_NEXT, 			XF86_AUDIO_NEXT },
-	{ Keys::GK_KEY_AUDIO_PREV, 			XF86_AUDIO_PREV },
-	{ Keys::GK_KEY_AUDIO_STOP,			XF86_AUDIO_STOP },
-	{ Keys::GK_KEY_AUDIO_PLAY,			XF86_AUDIO_PLAY },
-	{ Keys::GK_KEY_AUDIO_MUTE,			XF86_AUDIO_MUTE },
-	{ Keys::GK_KEY_AUDIO_RAISE_VOLUME,	XF86_AUDIO_RAISE_VOLUME },
-	{ Keys::GK_KEY_AUDIO_LOWER_VOLUME,	XF86_AUDIO_LOWER_VOLUME },
-	/* -- */
-	{ Keys::GK_KEY_LIGHT, 		KEY_LIGHT },
-	{ Keys::GK_KEY_MR, 			M_KEY_MR },
-	{ Keys::GK_KEY_MUTE_HEADSET, 	MUTE_HEADSET },
-	{ Keys::GK_KEY_MUTE_MICRO, 	MUTE_MICRO },
-};
+	using GKeysID = GLogiK::GKeysID;
 
-const std::map<GKeysID, c_str> GKeysNamesMap =
-{
-	{ GKeysID::GKEY_G1, G_KEY_G1 },
-	{ GKeysID::GKEY_G2, G_KEY_G2 },
-	{ GKeysID::GKEY_G3, G_KEY_G3 },
-	{ GKeysID::GKEY_G4, G_KEY_G4 },
-	{ GKeysID::GKEY_G5, G_KEY_G5 },
-	{ GKeysID::GKEY_G6, G_KEY_G6 },
-	{ GKeysID::GKEY_G7, G_KEY_G7 },
-	{ GKeysID::GKEY_G8, G_KEY_G8 },
-	{ GKeysID::GKEY_G9, G_KEY_G9 },
-	{ GKeysID::GKEY_G10, G_KEY_G10 },
-	{ GKeysID::GKEY_G11, G_KEY_G11 },
-	{ GKeysID::GKEY_G12, G_KEY_G12 },
-	{ GKeysID::GKEY_G13, G_KEY_G13 },
-	{ GKeysID::GKEY_G14, G_KEY_G14 },
-	{ GKeysID::GKEY_G15, G_KEY_G15 },
-	{ GKeysID::GKEY_G16, G_KEY_G16 },
-	{ GKeysID::GKEY_G17, G_KEY_G17 },
-	{ GKeysID::GKEY_G18, G_KEY_G18 },
-};
-
-const std::map<Keys, MKeysID> keys2MKeysIDMap =
-{
-	{ Keys::GK_KEY_M1, MKeysID::MKEY_M1 },
-	{ Keys::GK_KEY_M2, MKeysID::MKEY_M2 },
-	{ Keys::GK_KEY_M3, MKeysID::MKEY_M3 },
-};
-
-const std::map<Keys, GKeysID> keys2GKeysIDMap =
-{
-	{ Keys::GK_KEY_G1, GKeysID::GKEY_G1 },
-	{ Keys::GK_KEY_G2, GKeysID::GKEY_G2 },
-	{ Keys::GK_KEY_G3, GKeysID::GKEY_G3 },
-	{ Keys::GK_KEY_G4, GKeysID::GKEY_G4 },
-	{ Keys::GK_KEY_G5, GKeysID::GKEY_G5 },
-	{ Keys::GK_KEY_G6, GKeysID::GKEY_G6 },
-	{ Keys::GK_KEY_G7, GKeysID::GKEY_G7 },
-	{ Keys::GK_KEY_G8, GKeysID::GKEY_G8 },
-	{ Keys::GK_KEY_G9, GKeysID::GKEY_G9 },
-	{ Keys::GK_KEY_G10, GKeysID::GKEY_G10 },
-	{ Keys::GK_KEY_G11, GKeysID::GKEY_G11 },
-	{ Keys::GK_KEY_G12, GKeysID::GKEY_G12 },
-	{ Keys::GK_KEY_G13, GKeysID::GKEY_G13 },
-	{ Keys::GK_KEY_G14, GKeysID::GKEY_G14 },
-	{ Keys::GK_KEY_G15, GKeysID::GKEY_G15 },
-	{ Keys::GK_KEY_G16, GKeysID::GKEY_G16 },
-	{ Keys::GK_KEY_G17, GKeysID::GKEY_G17 },
-	{ Keys::GK_KEY_G18, GKeysID::GKEY_G18 },
-};
-
-const std::string getKeyName(const Keys key)
-{
-	using namespace NSGKUtils;
-
-	std::string ret("");
-	try
+	static constexpr std::array<std::pair<GKeysID, const char*>, 18> GKeysID2str =
 	{
-		ret = keysNamesMap.at(key);
-	}
-	catch (const std::out_of_range& oor)
-	{
-		LOG(error) << "invalid key: " << toEnumType(key);
-	}
+		{
+			{ GKeysID::GKEY_G1 , "G1"  },
+			{ GKeysID::GKEY_G2 , "G2"  },
+			{ GKeysID::GKEY_G3 , "G3"  },
+			{ GKeysID::GKEY_G4 , "G4"  },
+			{ GKeysID::GKEY_G5 , "G5"  },
+			{ GKeysID::GKEY_G6 , "G6"  },
+			{ GKeysID::GKEY_G7 , "G7"  },
+			{ GKeysID::GKEY_G8 , "G8"  },
+			{ GKeysID::GKEY_G9 , "G9"  },
+			{ GKeysID::GKEY_G10, "G10" },
+			{ GKeysID::GKEY_G11, "G11" },
+			{ GKeysID::GKEY_G12, "G12" },
+			{ GKeysID::GKEY_G13, "G13" },
+			{ GKeysID::GKEY_G14, "G14" },
+			{ GKeysID::GKEY_G15, "G15" },
+			{ GKeysID::GKEY_G16, "G16" },
+			{ GKeysID::GKEY_G17, "G17" },
+			{ GKeysID::GKEY_G18, "G18" },
+		}
+	};
 
-	return ret;
-}
+	std::string_view GKey = "invalid key";
+	for( const auto & [GKeyID, GKeyName] : GKeysID2str )
+		if(GKeyID == keyID)
+		{
+			GKey = GKeyName;
+			break;
+		}
 
-const std::string getGKeyName(const GKeysID keyID)
-{
-	using namespace NSGKUtils;
-
-	std::string GKey("G0");
-	try
-	{
-		GKey = GKeysNamesMap.at(keyID);
-	}
-	catch (const std::out_of_range& oor)
-	{
-		LOG(error) << "invalid GKeysID: " << toEnumType(keyID);
-	}
 	return GKey;
 }
 
-const MKeysID getMKeyID(const Keys key)
+std::string_view getMKeyName(const GLogiK::MKeysID keyID)
 {
-	return keys2MKeysIDMap.at(key);
-}
+	using MKeysID = GLogiK::MKeysID;
 
-const GKeysID getGKeyID(const Keys key)
-{
-	return keys2GKeysIDMap.at(key);
+	static constexpr std::array<std::pair<MKeysID, const char*>, 4> MKeysID2str =
+	{
+		{
+			{ MKeysID::MKEY_M0, "M0" }, // virtual key
+			{ MKeysID::MKEY_M1, "M1" },
+			{ MKeysID::MKEY_M2, "M2" },
+			{ MKeysID::MKEY_M3, "M3" },
+		}
+	};
+
+	std::string_view MKey = "invalid key";
+	for( const auto & [MKeyID, MKeyName] : MKeysID2str )
+		if(MKeyID == keyID)
+		{
+			MKey = MKeyName;
+			break;
+		}
+
+	return MKey;
 }
 
 void printVersionDeps(
 	const std::string & binaryVersion,
-	const GKDepsMap_type & dependencies)
+	const GLogiK::GKDepsMap_type & dependencies)
 {
 	using namespace NSGKUtils;
 
@@ -242,9 +125,10 @@ void printVersionDeps(
 			<< std::setfill('-') << std::setw(38) << "-" << "\n"
 			<< std::setfill(' ');
 
-	for(const auto & x : dependencies)
+	//  const auto & [GKBinary, GKDepsArray_type]
+	for(const auto & [binary, deps] : dependencies)
 	{
-		for(const auto & v : x.second)
+		for(const auto & v : deps)
 		{
 			buffer
 				<< std::setw(12) << v.getDependency()
@@ -262,7 +146,6 @@ void printVersionDeps(
  * --- ---- --- */
 
 /* daemon thread */
-c_str GLOGIK_DAEMON_DBUS_ROOT_NODE_PATH								= "/com/glogik/Daemon";
 c_str GLOGIK_DAEMON_DBUS_BUS_CONNECTION_NAME						= "com.glogik.Daemon";
 	/* -- */
 c_str GLOGIK_DAEMON_CLIENTS_MANAGER_DBUS_OBJECT_PATH				= "/com/glogik/Daemon/ClientsManager";
@@ -273,7 +156,6 @@ c_str GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_INTERFACE					= "com.glogik.Daemon.Devi
 
 
 /* desktop service launcher */
-c_str GLOGIK_DESKTOP_SERVICE_LAUNCHER_DBUS_ROOT_NODE_PATH			= "/com/glogik/Launcher";
 c_str GLOGIK_DESKTOP_SERVICE_LAUNCHER_DBUS_BUS_CONNECTION_NAME		= "com.glogik.Launcher";
 	/* -- */
 //c_str GLOGIK_DESKTOP_SERVICE_LAUNCHER_SESSION_DBUS_OBJECT_PATH	= "/com/glogik/Launcher/SessionMessageHandler";
@@ -281,7 +163,6 @@ c_str GLOGIK_DESKTOP_SERVICE_LAUNCHER_DBUS_BUS_CONNECTION_NAME		= "com.glogik.La
 
 
 /* desktop service */
-c_str GLOGIK_DESKTOP_SERVICE_DBUS_ROOT_NODE_PATH					= "/com/glogik/Client";
 c_str GLOGIK_DESKTOP_SERVICE_DBUS_BUS_CONNECTION_NAME				= "com.glogik.Client";
 	/* -- */
 //c_str GLOGIK_DESKTOP_SERVICE_SYSTEM_DBUS_OBJECT_PATH				= "/com/glogik/Client/SystemMessageHandler";
@@ -290,12 +171,11 @@ c_str GLOGIK_DESKTOP_SERVICE_DBUS_BUS_CONNECTION_NAME				= "com.glogik.Client";
 c_str GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_OBJECT_PATH				= "/com/glogik/Client/SessionMessageHandler";
 c_str GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_INTERFACE					= "com.glogik.Client.SessionMessageHandler1";
 
-/* Qt5 gui */
-c_str GLOGIK_DESKTOP_QT5_DBUS_ROOT_NODE_PATH						= "/com/glogik/qt5gui";
-c_str GLOGIK_DESKTOP_QT5_DBUS_BUS_CONNECTION_NAME					= "com.glogik.qt5gui";
+/* Qt gui */
+c_str GLOGIK_DESKTOP_QT_DBUS_BUS_CONNECTION_NAME					= "com.glogik.QtGui";
 	/* -- */
-c_str GLOGIK_DESKTOP_QT5_SESSION_DBUS_OBJECT_PATH					= "/com/glogik/qt5gui/GUISessionMessageHandler";
-c_str GLOGIK_DESKTOP_QT5_SESSION_DBUS_INTERFACE						= "com.glogik.qt5gui.GUISessionMessageHandler";
+c_str GLOGIK_DESKTOP_QT_SESSION_DBUS_OBJECT_PATH					= "/com/glogik/QtGui/GUISessionMessageHandler";
+c_str GLOGIK_DESKTOP_QT_SESSION_DBUS_INTERFACE						= "com.glogik.QtGui.GUISessionMessageHandler";
 
 /* systemd-logind */
 c_str LOGIND_DBUS_BUS_CONNECTION_NAME								= "org.freedesktop.login1";
@@ -355,4 +235,4 @@ c_str GK_DBUS_LAUNCHER_SIGNAL_SERVICE_START_REQUEST				= "ServiceStartRequest";
 c_str GK_DBUS_GUI_SIGNAL_DEVICES_UPDATED						= "DevicesUpdated";
 c_str GK_DBUS_GUI_SIGNAL_DEVICE_CONFIGURATION_SAVED				= "DeviceConfigurationSaved";
 
-} // namespace GLogiK
+} // namespace LIBShared

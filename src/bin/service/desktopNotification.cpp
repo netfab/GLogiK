@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -22,6 +22,16 @@
 #include "lib/utils/utils.hpp"
 #include "lib/shared/glogik.hpp"
 
+#if HAVE_LIBNOTIFY
+#include <libnotify/notify.h>
+#if HAVE_GLIB_2_0
+#include <glib.h>
+#include <glib-object.h>
+#endif
+#else
+#error "notifications via D-Bus only are currently not implemented" // TODO
+#endif
+
 #include "desktopNotification.hpp"
 
 namespace GLogiK
@@ -31,10 +41,10 @@ using namespace NSGKUtils;
 
 #if HAVE_LIBNOTIFY
 
-desktopNotification::desktopNotification(void)
+desktopNotification::desktopNotification()
 	:	_pNotification(nullptr)
 {
-	notify_init(GLOGIKS_DESKTOP_SERVICE_NAME);
+	notify_init(LIBShared::GLOGIK_DESKTOP_SERVICE_NAME);
 }
 
 desktopNotification::desktopNotification(
@@ -45,7 +55,7 @@ desktopNotification::desktopNotification(
 	this->setParameters(summary, body, icon);
 }
 
-desktopNotification::~desktopNotification(void)
+desktopNotification::~desktopNotification()
 {
 	if(_pNotification)
 		this->show();
@@ -64,7 +74,7 @@ void desktopNotification::setParameters(
 	//notify_notification_set_timeout(_pNotification, 10000); // 10 seconds
 }
 
-void desktopNotification::show(void)
+void desktopNotification::show()
 {
 	GError *notifyError = nullptr;
 

@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,24 +19,29 @@
  *
  */
 
-#include <new>
-#include <algorithm>
+#include <map>
+#include <stdexcept> // oor
+#include <sstream>
+#include <utility> // std::pair, std::get (used by structured bindings)
 #include <vector>
 
-#include "messages/GKDBusMessage.hpp"
+#include "dbus/dbus-shared.h" // DBUS_REQUEST_NAME_REPLY_PRIMARY_OWNER
+
+#include "lib/utils/utils.hpp"
+
+#include "events/GKDBusEvent.hpp"
+
+#include "GKDBusConnection.hpp"
+#include "GKDBusEvents.hpp"
 #include "GKDBus.hpp"
 
-namespace NSGKDBus
+namespace GKDBUS
 {
 
 using namespace NSGKUtils;
 
-const BusConnection GKDBus::SystemBus(BusConnection::GKDBUS_SYSTEM);
-const BusConnection GKDBus::SessionBus(BusConnection::GKDBUS_SESSION);
-
-GKDBus::GKDBus(const std::string & rootNodePath)
-		:	GKDBusEvents(rootNodePath),
-			_sessionConnection(nullptr),
+GKDBus::GKDBus()
+		:	_sessionConnection(nullptr),
 			_systemConnection(nullptr),
 			_initDone(false)
 {
@@ -46,7 +51,7 @@ GKDBus::~GKDBus()
 {
 }
 
-void GKDBus::init(void)
+void GKDBus::init()
 {
 	GK_LOG_FUNC
 
@@ -82,7 +87,7 @@ void GKDBus::init(void)
 	_initDone = true;
 }
 
-const std::string GKDBus::getDBusVersion(void)
+std::string GKDBus::getDBusVersion()
 {
 	struct DBusVersion
 	{
@@ -110,7 +115,7 @@ const std::string GKDBus::getDBusVersion(void)
 }
 
 void GKDBus::connectToSystemBus(
-	const char* connectionName,
+	const std::string & connectionName,
 	const ConnectionFlag flag)
 {
 	GK_LOG_FUNC
@@ -123,9 +128,11 @@ void GKDBus::connectToSystemBus(
 
 	GKLog(trace, "opened system bus connection")
 
+	const char* name = connectionName.c_str();
+
 	_systemName.clear();
 	int ret = dbus_bus_request_name(
-		_systemConnection, connectionName, getDBusRequestFlags(flag), &_error);
+		_systemConnection, name, getDBusRequestFlags(flag), &_error);
 	this->checkDBusError("failed to request system bus connection name");
 	_systemName = connectionName;
 
@@ -136,7 +143,7 @@ void GKDBus::connectToSystemBus(
 }
 
 void GKDBus::connectToSessionBus(
-	const char* connectionName,
+	const std::string & connectionName,
 	const ConnectionFlag flag)
 {
 	GK_LOG_FUNC
@@ -149,9 +156,11 @@ void GKDBus::connectToSessionBus(
 
 	GKLog(trace, "opened session bus connection")
 
+	const char* name = connectionName.c_str();
+
 	_sessionName.clear();
 	int ret = dbus_bus_request_name(
-			_sessionConnection, connectionName, getDBusRequestFlags(flag), &_error);
+			_sessionConnection, name, getDBusRequestFlags(flag), &_error);
 	this->checkDBusError("failed to request session bus connection name");
 	_sessionName = connectionName;
 
@@ -161,18 +170,18 @@ void GKDBus::connectToSessionBus(
 		throw GLogiKExcept("failed to request session bus connection name : not owner");
 }
 
-void GKDBus::exit(void) noexcept
+void GKDBus::exit() noexcept
 {
 	GK_LOG_FUNC
 
-	GKLog(trace, "disconnecting and clearing DBusEvents")
+	GKLog(trace, "disconnecting and clearing DBus events")
 
 	this->disconnectFromSystemBus();
 	this->disconnectFromSessionBus();
 	this->clearDBusEvents();
 }
 
-void GKDBus::checkForMessages(void) noexcept
+void GKDBus::checkForMessages() noexcept
 {
 	std::lock_guard<std::mutex> lock(_lockMutex);
 
@@ -193,7 +202,7 @@ void GKDBus::checkForMessages(void) noexcept
  * --- --- --- --- --- --- --- --- --- --- --- --- --- --- --- ---
  */
 
-void GKDBus::disconnectFromSystemBus(void) noexcept
+void GKDBus::disconnectFromSystemBus() noexcept
 {
 	GK_LOG_FUNC
 
@@ -211,7 +220,7 @@ void GKDBus::disconnectFromSystemBus(void) noexcept
 	}
 }
 
-void GKDBus::disconnectFromSessionBus(void) noexcept
+void GKDBus::disconnectFromSessionBus() noexcept
 {
 	GK_LOG_FUNC
 
@@ -229,62 +238,48 @@ void GKDBus::disconnectFromSessionBus(void) noexcept
 	}
 }
 
-void GKDBus::checkDBusMessage(
+bool GKDBus::checkDBusMessage(
 	DBusConnection* const connection,
 	DBusMessage* message)
 {
-	const std::string msgObjectPath = toString(dbus_message_get_path(message));
-#if DEBUG_GKDBUS
-	GKLog4(trace, "objectPath: ", msgObjectPath, "RootNodePath: ", this->getRootNodePath())
-#endif
-
 	const auto & opMap = _DBusEvents.at(GKDBusEvents::currentBus); /* objectPath map */
 	for(const auto & [objectPath, interMap] : opMap) /* interface map */
 	{
-		/* handle root node path introspection special case */
-		if( msgObjectPath != this->getRootNodePath() )
-			/* objectPath must match */
-			if(msgObjectPath != objectPath)
-			{
-#if DEBUG_GKDBUS
-				GKLog4(trace, "skipping objectPath: ", msgObjectPath, "map index: ", objectPath)
-#endif
-				continue;
-			}
-
 		for(const auto & [interface, pVec] : interMap) /* vector of pointers */
 		{
 			const char* eventInterface = interface.c_str();
 			//GKLog2(trace, "checking interface : ", interface)
 
-			for(const auto & DBusEvent : pVec)
+			for(const auto & event : pVec) // vector<DBusEvent*>
 			{
-				const char* eventName = DBusEvent->eventName.c_str();
+				const char* eventName = event->eventName.c_str();
 				//GKLog2(trace, "checking event : ", eventName)
 
-				switch(DBusEvent->eventType)
+				using DBusEventType = GKDBUS::Events::DBusEventType;
+
+				switch(event->eventType)
 				{
-					case GKDBusEventType::GKDBUS_EVENT_METHOD:
+					case DBusEventType::DBUS_METHOD_EVENT:
 					{
 						if( dbus_message_is_method_call(message, eventInterface, eventName) )
 						{
 							GKLog2(trace, "receipted DBus method call : ", eventName)
 							DBusMessage* asyncContainer = this->getAsyncContainer();
-							DBusEvent->runCallback(connection, message, asyncContainer);
+							event->callback(connection, message, asyncContainer);
 							this->resetAsyncContainer();
-							return;
+							return true;
 						}
 						break;
 					}
-					case GKDBusEventType::GKDBUS_EVENT_SIGNAL:
+					case DBusEventType::DBUS_SIGNAL_EVENT:
 					{
 						if( dbus_message_is_signal(message, eventInterface, eventName) )
 						{
 							GKLog2(trace, "receipted DBus signal : ", eventName)
 							DBusMessage* asyncContainer = this->getAsyncContainer();
-							DBusEvent->runCallback(connection, message, asyncContainer);
+							event->callback(connection, message, asyncContainer);
 							this->resetAsyncContainer();
-							return;
+							return true;
 						}
 						break;
 					}
@@ -295,6 +290,8 @@ void GKDBus::checkDBusMessage(
 			}
 		}
 	}
+
+	return false;
 }
 
 /* -- */
@@ -315,7 +312,7 @@ void GKDBus::checkForBusMessages(
 	GKDBusEvents::currentBus = bus; /* used on introspection */
 
 #if DEBUGGING_ON
-	uint16_t c = 0;
+	std::uint16_t c = 0;
 #endif
 
 	while( true )
@@ -337,7 +334,37 @@ void GKDBus::checkForBusMessages(
 
 		try
 		{
-			this->checkDBusMessage(connection, message);
+			if( ! this->checkDBusMessage(connection, message) )
+			{ /*
+			   * if message was not handled, check the invoked member.
+			   * in this way we can always reply to any introspection request, even if
+			   * DBusEvent container is empty (no Introspect method registered)
+			   * (typically the GLogiK Desktop Service Launcher using GKDBus only to
+			   * receive signals, but can anyway reply to any introspect request
+			   * instead of «no reply hang» timeout behavior)
+			   */
+				const std::string member = dbus_message_get_member(message);
+
+				if(member == "Introspect")
+				{
+					const std::string ret = this->getRootNodeIntrospection();
+
+					try
+					{
+						this->initializeReply(connection, message);
+						this->appendStringToReply(ret);
+						this->sendReply();
+					}
+					catch ( const GLogiKExcept & e )
+					{
+						const std::string errorMessage = e.what();
+						LOG(error) << "DBus reply failure : " << errorMessage;
+						this->abandonReply();	/* delete reply object if allocated */
+						this->buildAndSendErrorReply(connection, message, errorMessage);
+					}
+
+				}
+			}
 		}
 		catch (const std::out_of_range& oor)
 		{
@@ -358,7 +385,7 @@ void GKDBus::checkForBusMessages(
 	}
 }
 
-void GKDBus::checkReleasedName(int ret) noexcept
+void GKDBus::checkReleasedName(const int ret) noexcept
 {
 	GK_LOG_FUNC
 
@@ -390,18 +417,18 @@ void GKDBus::checkReleasedName(int ret) noexcept
 	}
 }
 
-void GKDBus::checkDBusError(const char* error)
+void GKDBus::checkDBusError(const std::string & errorMessage)
 {
 	if( dbus_error_is_set(&_error) )
 	{
 		std::ostringstream buffer;
-		buffer << error << " : " << _error.message;
+		buffer << errorMessage << " : " << _error.message;
 		dbus_error_free(&_error);
 		throw GLogiKExcept(buffer.str());
 	}
 }
 
-DBusConnection* const GKDBus::getDBusConnection(BusConnection bus) const
+DBusConnection* const GKDBus::getDBusConnection(const BusConnection bus) const
 {
 	switch(bus)
 	{
@@ -421,7 +448,7 @@ DBusConnection* const GKDBus::getDBusConnection(BusConnection bus) const
 	}
 }
 
-const unsigned int GKDBus::getDBusRequestFlags(const ConnectionFlag flag) noexcept
+unsigned int GKDBus::getDBusRequestFlags(const ConnectionFlag flag) noexcept
 {
 	unsigned int ret = 0;
 	switch(flag)
@@ -436,5 +463,5 @@ const unsigned int GKDBus::getDBusRequestFlags(const ConnectionFlag flag) noexce
 	return ret;
 }
 
-} // namespace NSGKDBus
+} // namespace GKDBUS
 

@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,25 +19,30 @@
  *
  */
 
-#include <utility>
-#include <exception>
-#include <stdexcept>
-#include <new>
+#include "config.h"
 
+#include <cstdint>
+
+#include <exception>
+#include <new>
+#include <ostream>
+#include <stdexcept>
+#include <utility>
+
+#include <X11/X.h>
 #include <X11/Xlib.h>
 #include <X11/extensions/XTest.h>
 
-#include "lib/shared/deviceConfigurationFile.hpp"
+#include "include/DeviceID.hpp"
+#include "include/enums.hpp"
 
-#include <config.h>
+#include "lib/shared/deviceConfigurationFile.hpp"
 
 #if HAVE_DESKTOP_NOTIFICATIONS
 #include "desktopNotification.hpp"
 #endif
 
 #include "devicesHandler.hpp"
-
-#include "include/DeviceID.hpp"
 
 namespace GLogiK
 {
@@ -46,6 +51,7 @@ using namespace NSGKUtils;
 
 DevicesHandler::DevicesHandler()
 	:	_clientID("undefined"),
+		_pDBus(nullptr),
 		_pGKfs(nullptr)
 {
 	GK_LOG_FUNC
@@ -68,9 +74,14 @@ DevicesHandler::~DevicesHandler()
 	GKLog(trace, "Devices Handler destruction")
 }
 
-void DevicesHandler::setGKfs(NSGKUtils::FileSystem* pGKfs)
+void DevicesHandler::setGKfs(FileSystem* const pGKfs)
 {
 	_pGKfs = pGKfs;
+}
+
+void DevicesHandler::setDBus(GKDBus* const pDBus)
+{
+	_pDBus = pDBus;
 }
 
 void DevicesHandler::setClientID(const std::string & id)
@@ -96,19 +107,20 @@ void DevicesHandler::clearDevices(const bool notifications)
 	_stoppedDevices.clear();
 }
 
-const DevicesFilesMap_type DevicesHandler::getDevicesFilesMap(void)
+DevicesFilesMap_type DevicesHandler::getDevicesFilesMap()
 {
 	DevicesFilesMap_type ret;
-	for(const auto & dev : _startedDevices)
-		ret.insert( std::pair<std::string, const std::string>(
-						dev.first, dev.second.getConfigFilePath() ) );
-	for(const auto & dev : _stoppedDevices)
-		ret.insert( std::pair<std::string, const std::string>(
-						dev.first, dev.second.getConfigFilePath() ) );
+
+	//  const auto & [std::string, DeviceProperties]
+	for(const auto & [devID, device] : _startedDevices)
+		ret.insert(std::make_pair(devID, device.getConfigFilePath()));
+	for(const auto & [devID, device] : _stoppedDevices)
+		ret.insert(std::make_pair(devID, device.getConfigFilePath()));
+
 	return ret;
 }
 
-const std::vector<std::string> DevicesHandler::getDevicesList(void)
+std::vector<std::string> DevicesHandler::getDevicesList()
 {
 	std::vector<std::string> ret;
 
@@ -129,11 +141,9 @@ const std::vector<std::string> DevicesHandler::getDevicesList(void)
 		GKSysLogError("reserve bad_alloc failure : ", e.what());
 	}
 
-	for(const auto & dev : _startedDevices)
+	//  const auto & [std::string, DeviceProperties]
+	for(const auto & [devID, device] : _startedDevices)
 	{
-		const auto & devID = dev.first;
-		const auto & device = dev.second;
-
 		ret.push_back(devID);
 		ret.push_back("started"); // status
 		ret.push_back(device.getVendor());
@@ -141,11 +151,10 @@ const std::vector<std::string> DevicesHandler::getDevicesList(void)
 		ret.push_back(device.getName());
 		ret.push_back(device.getConfigFilePath());
 	}
-	for(const auto & dev : _stoppedDevices)
-	{
-		const auto & devID = dev.first;
-		const auto & device = dev.second;
 
+	//  const auto & [std::string, DeviceProperties]
+	for(const auto & [devID, device] : _stoppedDevices)
+	{
 		ret.push_back(devID);
 		ret.push_back("stopped"); // status
 		ret.push_back(device.getVendor());
@@ -157,9 +166,9 @@ const std::vector<std::string> DevicesHandler::getDevicesList(void)
 	return ret;
 }
 
-const bool DevicesHandler::checkDeviceCapability(
+bool DevicesHandler::checkDeviceCapability(
 	const DeviceProperties & device,
-	Caps toCheck)
+	const Caps toCheck)
 {
 	return (device.getCapabilities() & toEnumType(toCheck));
 }
@@ -233,7 +242,8 @@ void DevicesHandler::saveDeviceConfigurationFile(
 
 	GKLog2(trace, devID, " saving device configuration file")
 
-	auto logError = [&devID] (const std::string & msg, const std::string & what) -> void
+	// lambda
+	auto log_error = [&devID] (const std::string & msg, const std::string & what) -> void
 	{
 		LOG(error)	<< devID
 					<< " saving device configuration file failed : "
@@ -251,13 +261,13 @@ void DevicesHandler::saveDeviceConfigurationFile(
 		/* ignore next filesystem notification for this device, this will
 		 * abort next reloadDeviceConfigurationFile call for this devID
 		 */
-		typedef std::pair<devIDSet::iterator, bool> ignoredInsRet;
-		ignoredInsRet ret = _ignoredFSNotifications.insert(devID);
-		if( ! ret.second )
+		const auto [iter, success] = _ignoredFSNotifications.insert(devID);
+		if( ! success )
 		{
 			GKLog2(warning, devID, "device ID already exists in container")
 		}
 
+		using DeviceConfigurationFile = LIBShared::DeviceConfigurationFile;
 		DeviceConfigurationFile::save(filePath.string(), device);
 
 		try
@@ -266,18 +276,18 @@ void DevicesHandler::saveDeviceConfigurationFile(
 		}
 		catch (const fs::filesystem_error & e)
 		{
-			logError("set permissions failure", e.what());
+			log_error("set permissions failure", e.what());
 		}
 		catch (const std::exception & e)
 		{
-			logError("set permissions (allocation) failure", e.what());
+			log_error("set permissions (allocation) failure", e.what());
 		}
 
 		this->sendDeviceConfigurationSavedSignal(devID);
 	}
 	catch ( const GLogiKExcept & e )
 	{
-		logError("catched exception", e.what());
+		log_error("caught exception", e.what());
 	}
 }
 
@@ -288,20 +298,20 @@ void DevicesHandler::sendDeviceConfigurationSavedSignal(const std::string & devI
 	try
 	{
 		/* send DeviceConfigurationSaved signal to GUI applications */
-		DBus.initializeBroadcastSignal(
+		_pDBus->initializeBroadcastSignal(
 			_sessionBus,
-			GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_OBJECT_PATH,
-			GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_INTERFACE,
-			GK_DBUS_GUI_SIGNAL_DEVICE_CONFIGURATION_SAVED
+			LIBShared::GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_OBJECT_PATH,
+			LIBShared::GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_INTERFACE,
+			LIBShared::GK_DBUS_GUI_SIGNAL_DEVICE_CONFIGURATION_SAVED
 		);
-		DBus.appendStringToBroadcastSignal(devID);
-		DBus.sendBroadcastSignal();
+		_pDBus->appendStringToBroadcastSignal(devID);
+		_pDBus->sendBroadcastSignal();
 
 		GKLog2(trace, devID, " sent signal on session bus : DeviceConfigurationSaved")
 	}
 	catch (const GKDBusMessageWrongBuild & e)
 	{
-		DBus.abandonBroadcastSignal();
+		_pDBus->abandonBroadcastSignal();
 		LOG(error) << devID << " failed to send signal on session bus : " << e.what();
 	}
 }
@@ -312,6 +322,7 @@ void DevicesHandler::loadDeviceConfigurationFile(DeviceProperties & device) noex
 	filePath /= device.getVendor();
 	filePath /= device.getConfigFilePath();
 
+	using DeviceConfigurationFile = LIBShared::DeviceConfigurationFile;
 	DeviceConfigurationFile::load(filePath.string(), device);
 }
 
@@ -324,31 +335,31 @@ void DevicesHandler::sendDeviceConfigurationToDaemon(
 	if( this->checkDeviceCapability(device, Caps::GK_BACKLIGHT_COLOR) )
 	{ // <<<
 		/* set backlight color */
-		const std::string remoteMethod(GK_DBUS_DAEMON_METHOD_SET_DEVICE_BACKLIGHT_COLOR);
+		const std::string remoteMethod(LIBShared::GK_DBUS_DAEMON_METHOD_SET_DEVICE_BACKLIGHT_COLOR);
 
 		try
 		{
-			DBus.initializeRemoteMethodCall(
+			_pDBus->initializeRemoteMethodCall(
 				_systemBus,
-				GLOGIK_DAEMON_DBUS_BUS_CONNECTION_NAME,
-				GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_OBJECT_PATH,
-				GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_INTERFACE,
-				remoteMethod.c_str()
+				LIBShared::GLOGIK_DAEMON_DBUS_BUS_CONNECTION_NAME,
+				LIBShared::GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_OBJECT_PATH,
+				LIBShared::GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_INTERFACE,
+				remoteMethod
 			);
-			DBus.appendStringToRemoteMethodCall(_clientID);
-			DBus.appendStringToRemoteMethodCall(devID);
-			uint8_t r, g, b = 0; device.getRGBBytes(r, g, b);
-			DBus.appendUInt8ToRemoteMethodCall(r);
-			DBus.appendUInt8ToRemoteMethodCall(g);
-			DBus.appendUInt8ToRemoteMethodCall(b);
+			_pDBus->appendStringToRemoteMethodCall(_clientID);
+			_pDBus->appendStringToRemoteMethodCall(devID);
+			std::uint8_t r, g, b = 0; device.getRGBBytes(r, g, b);
+			_pDBus->appendUInt8ToRemoteMethodCall(r);
+			_pDBus->appendUInt8ToRemoteMethodCall(g);
+			_pDBus->appendUInt8ToRemoteMethodCall(b);
 
-			DBus.sendRemoteMethodCall();
+			_pDBus->sendRemoteMethodCall();
 
 			try
 			{
-				DBus.waitForRemoteMethodCallReply();
+				_pDBus->waitForRemoteMethodCallReply();
 
-				const bool ret = DBus.getNextBooleanArgument();
+				const bool ret = _pDBus->getNextBooleanArgument();
 				if( ! ret )
 				{
 					LOG(error) << devID << " failed to set device backlight color : false";
@@ -365,7 +376,7 @@ void DevicesHandler::sendDeviceConfigurationToDaemon(
 		}
 		catch (const GKDBusMessageWrongBuild & e)
 		{
-			DBus.abandonRemoteMethodCall();
+			_pDBus->abandonRemoteMethodCall();
 			LogRemoteCallFailure
 		}
 	} // >>>
@@ -377,32 +388,32 @@ void DevicesHandler::sendDeviceConfigurationToDaemon(
 
 	if( this->checkDeviceCapability(device, Caps::GK_LCD_SCREEN) )
 	{ // <<<
-		const std::string remoteMethod = GK_DBUS_DAEMON_METHOD_SET_DEVICE_LCD_PLUGINS_MASK;
+		const std::string remoteMethod = LIBShared::GK_DBUS_DAEMON_METHOD_SET_DEVICE_LCD_PLUGINS_MASK;
 
 		try
 		{
-			const uint8_t maskID = toEnumType(LCDPluginsMask::GK_LCD_PLUGINS_MASK_1);
-			const uint64_t mask = device.getLCDPluginsMask1();
+			const std::uint8_t maskID = toEnumType(LCDPluginsMask::GK_LCD_PLUGINS_MASK_1);
+			const std::uint64_t mask = device.getLCDPluginsMask1();
 
-			DBus.initializeRemoteMethodCall(
+			_pDBus->initializeRemoteMethodCall(
 				_systemBus,
-				GLOGIK_DAEMON_DBUS_BUS_CONNECTION_NAME,
-				GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_OBJECT_PATH,
-				GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_INTERFACE,
-				remoteMethod.c_str()
+				LIBShared::GLOGIK_DAEMON_DBUS_BUS_CONNECTION_NAME,
+				LIBShared::GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_OBJECT_PATH,
+				LIBShared::GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_INTERFACE,
+				remoteMethod
 			);
-			DBus.appendStringToRemoteMethodCall(_clientID);
-			DBus.appendStringToRemoteMethodCall(devID);
-			DBus.appendUInt8ToRemoteMethodCall(maskID);
-			DBus.appendUInt64ToRemoteMethodCall(mask);
+			_pDBus->appendStringToRemoteMethodCall(_clientID);
+			_pDBus->appendStringToRemoteMethodCall(devID);
+			_pDBus->appendUInt8ToRemoteMethodCall(maskID);
+			_pDBus->appendUInt64ToRemoteMethodCall(mask);
 
-			DBus.sendRemoteMethodCall();
+			_pDBus->sendRemoteMethodCall();
 
 			try
 			{
-				DBus.waitForRemoteMethodCallReply();
+				_pDBus->waitForRemoteMethodCallReply();
 
-				const bool ret = DBus.getNextBooleanArgument();
+				const bool ret = _pDBus->getNextBooleanArgument();
 				if( ! ret )
 				{
 					LOG(error) << devID << " failed to set device LCD Plugins Mask " << toUInt(maskID) << " : false";
@@ -419,7 +430,7 @@ void DevicesHandler::sendDeviceConfigurationToDaemon(
 		}
 		catch (const GKDBusMessageWrongBuild & e)
 		{
-			DBus.abandonRemoteMethodCall();
+			_pDBus->abandonRemoteMethodCall();
 			LogRemoteCallFailure
 		}
 	} // >>>
@@ -434,30 +445,30 @@ void DevicesHandler::setDeviceProperties(
 	GK_LOG_FUNC
 
 	/* initialize device properties */
-	std::string remoteMethod(GK_DBUS_DAEMON_METHOD_GET_DEVICE_PROPERTIES);
+	std::string remoteMethod(LIBShared::GK_DBUS_DAEMON_METHOD_GET_DEVICE_PROPERTIES);
 
 	try
 	{
-		DBus.initializeRemoteMethodCall(
+		_pDBus->initializeRemoteMethodCall(
 			_systemBus,
-			GLOGIK_DAEMON_DBUS_BUS_CONNECTION_NAME,
-			GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_OBJECT_PATH,
-			GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_INTERFACE,
-			remoteMethod.c_str()
+			LIBShared::GLOGIK_DAEMON_DBUS_BUS_CONNECTION_NAME,
+			LIBShared::GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_OBJECT_PATH,
+			LIBShared::GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_INTERFACE,
+			remoteMethod
 		);
-		DBus.appendStringToRemoteMethodCall(_clientID);
-		DBus.appendStringToRemoteMethodCall(devID);
+		_pDBus->appendStringToRemoteMethodCall(_clientID);
+		_pDBus->appendStringToRemoteMethodCall(devID);
 
-		DBus.sendRemoteMethodCall();
+		_pDBus->sendRemoteMethodCall();
 
 		try
 		{
-			DBus.waitForRemoteMethodCallReply();
+			_pDBus->waitForRemoteMethodCallReply();
 
-			const std::string vendor( DBus.getNextStringArgument() );
-			const std::string product( DBus.getNextStringArgument() );
-			const std::string name( DBus.getNextStringArgument() );
-			const uint64_t caps( DBus.getNextUInt64Argument() );
+			const std::string vendor( _pDBus->getNextStringArgument() );
+			const std::string product( _pDBus->getNextStringArgument() );
+			const std::string name( _pDBus->getNextStringArgument() );
+			const std::uint64_t caps( _pDBus->getNextUInt64Argument() );
 			device.setProperties( vendor, product, name, caps );
 
 			GKLog2(trace, devID, " got 4 properties")
@@ -469,34 +480,34 @@ void DevicesHandler::setDeviceProperties(
 	}
 	catch (const GKDBusMessageWrongBuild & e)
 	{
-		DBus.abandonRemoteMethodCall();
+		_pDBus->abandonRemoteMethodCall();
 		LogRemoteCallFailure
 	}
 
 	if( this->checkDeviceCapability(device, Caps::GK_LCD_SCREEN) )
 	{ // <<<
 		/* get LCD plugins properties */
-		remoteMethod = GK_DBUS_DAEMON_METHOD_GET_DEVICE_LCD_PLUGINS_PROPERTIES;
+		remoteMethod = LIBShared::GK_DBUS_DAEMON_METHOD_GET_DEVICE_LCD_PLUGINS_PROPERTIES;
 
 		try
 		{
-			DBus.initializeRemoteMethodCall(
+			_pDBus->initializeRemoteMethodCall(
 				_systemBus,
-				GLOGIK_DAEMON_DBUS_BUS_CONNECTION_NAME,
-				GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_OBJECT_PATH,
-				GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_INTERFACE,
-				remoteMethod.c_str()
+				LIBShared::GLOGIK_DAEMON_DBUS_BUS_CONNECTION_NAME,
+				LIBShared::GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_OBJECT_PATH,
+				LIBShared::GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_INTERFACE,
+				remoteMethod
 			);
-			DBus.appendStringToRemoteMethodCall(_clientID);
-			DBus.appendStringToRemoteMethodCall(devID);
+			_pDBus->appendStringToRemoteMethodCall(_clientID);
+			_pDBus->appendStringToRemoteMethodCall(devID);
 
-			DBus.sendRemoteMethodCall();
+			_pDBus->sendRemoteMethodCall();
 
 			try
 			{
-				DBus.waitForRemoteMethodCallReply();
+				_pDBus->waitForRemoteMethodCallReply();
 
-				const LCDPPArray_type array = DBus.getNextLCDPPArrayArgument();
+				const LCDPPArray_type array = _pDBus->getNextLCDPPArrayArgument();
 				device.setLCDPluginsProperties(array);
 
 				GKLog3(trace, devID, " number of LCDPluginsProperties objects : ", array.size())
@@ -508,7 +519,7 @@ void DevicesHandler::setDeviceProperties(
 		}
 		catch (const GKDBusMessageWrongBuild & e)
 		{
-			DBus.abandonRemoteMethodCall();
+			_pDBus->abandonRemoteMethodCall();
 			LogRemoteCallFailure
 		}
 	} // >>>
@@ -532,10 +543,11 @@ void DevicesHandler::setDeviceProperties(
 
 	std::set<std::string> alreadyUsed;
 	{
-		for(const auto & dev : _startedDevices)
-			alreadyUsed.insert( dev.second.getConfigFilePath() );
-		for(const auto & dev : _stoppedDevices)
-			alreadyUsed.insert( dev.second.getConfigFilePath() );
+		//  const auto & [std::string, DeviceProperties]
+		for(const auto & [devID, device] : _startedDevices)
+			alreadyUsed.insert( device.getConfigFilePath() );
+		for(const auto & [devID, device] : _stoppedDevices)
+			alreadyUsed.insert( device.getConfigFilePath() );
 	}
 
 	try
@@ -728,26 +740,26 @@ void DevicesHandler::unrefDevice(const std::string & devID)
 		_stoppedDevices.erase(devID);
 		GKLog2(trace, devID, " device erased")
 
-		std::string remoteMethod(GK_DBUS_DAEMON_METHOD_DELETE_DEVICE_CONFIGURATION);
+		std::string remoteMethod(LIBShared::GK_DBUS_DAEMON_METHOD_DELETE_DEVICE_CONFIGURATION);
 
 		try
 		{
-			DBus.initializeRemoteMethodCall(
+			_pDBus->initializeRemoteMethodCall(
 				_systemBus,
-				GLOGIK_DAEMON_DBUS_BUS_CONNECTION_NAME,
-				GLOGIK_DAEMON_CLIENTS_MANAGER_DBUS_OBJECT_PATH,
-				GLOGIK_DAEMON_CLIENTS_MANAGER_DBUS_INTERFACE,
-				remoteMethod.c_str()
+				LIBShared::GLOGIK_DAEMON_DBUS_BUS_CONNECTION_NAME,
+				LIBShared::GLOGIK_DAEMON_CLIENTS_MANAGER_DBUS_OBJECT_PATH,
+				LIBShared::GLOGIK_DAEMON_CLIENTS_MANAGER_DBUS_INTERFACE,
+				remoteMethod
 			);
-			DBus.appendStringToRemoteMethodCall(_clientID);
-			DBus.appendStringToRemoteMethodCall(devID);
+			_pDBus->appendStringToRemoteMethodCall(_clientID);
+			_pDBus->appendStringToRemoteMethodCall(devID);
 
-			DBus.sendRemoteMethodCall();
+			_pDBus->sendRemoteMethodCall();
 
 			try
 			{
-				DBus.waitForRemoteMethodCallReply();
-				const bool ret = DBus.getNextBooleanArgument();
+				_pDBus->waitForRemoteMethodCallReply();
+				const bool ret = _pDBus->getNextBooleanArgument();
 				if( ! ret )
 				{
 					LOG(error) << devID << " failed to delete remote device configuration : false";
@@ -764,7 +776,7 @@ void DevicesHandler::unrefDevice(const std::string & devID)
 		}
 		catch (const GKDBusMessageWrongBuild & e)
 		{
-			DBus.abandonRemoteMethodCall();
+			_pDBus->abandonRemoteMethodCall();
 			LogRemoteCallFailure
 		}
 	}
@@ -856,7 +868,7 @@ void DevicesHandler::doDeviceFakeKeyEvent(
 	{
 		_startedDevices.at(devID);
 
-		Display* dpy = XOpenDisplay(NULL);
+		Display* dpy = XOpenDisplay(nullptr);
 		if(dpy == nullptr)
 			throw GLogiKExcept("XOpenDisplay failure");
 
@@ -923,30 +935,30 @@ const LCDPPArray_type & DevicesHandler::getDeviceLCDPluginsProperties(const std:
 	return DeviceProperties::_LCDPluginsPropertiesEmptyArray;
 }
 
-const MKeysIDArray_type DevicesHandler::getDeviceMKeysIDArray(const std::string & devID)
+MKeysIDArray_type DevicesHandler::getDeviceMKeysIDArray(const std::string & devID)
 {
 	MKeysIDArray_type MKeysIDArray;
-	const std::string remoteMethod(GK_DBUS_DAEMON_METHOD_GET_DEVICE_MKEYSID_ARRAY);
+	const std::string remoteMethod(LIBShared::GK_DBUS_DAEMON_METHOD_GET_DEVICE_MKEYSID_ARRAY);
 
 	try
 	{
-		DBus.initializeRemoteMethodCall(
+		_pDBus->initializeRemoteMethodCall(
 			_systemBus,
-			GLOGIK_DAEMON_DBUS_BUS_CONNECTION_NAME,
-			GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_OBJECT_PATH,
-			GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_INTERFACE,
-			remoteMethod.c_str()
+			LIBShared::GLOGIK_DAEMON_DBUS_BUS_CONNECTION_NAME,
+			LIBShared::GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_OBJECT_PATH,
+			LIBShared::GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_INTERFACE,
+			remoteMethod
 		);
-		DBus.appendStringToRemoteMethodCall(_clientID);
-		DBus.appendStringToRemoteMethodCall(devID);
+		_pDBus->appendStringToRemoteMethodCall(_clientID);
+		_pDBus->appendStringToRemoteMethodCall(devID);
 
-		DBus.sendRemoteMethodCall();
+		_pDBus->sendRemoteMethodCall();
 
 		try
 		{
-			DBus.waitForRemoteMethodCallReply();
+			_pDBus->waitForRemoteMethodCallReply();
 
-			MKeysIDArray = DBus.getNextMKeysIDArrayArgument();
+			MKeysIDArray = _pDBus->getNextMKeysIDArrayArgument();
 			GKLog3(trace, devID, " number of M-keys ID : ", MKeysIDArray.size())
 		}
 		catch (const GLogiKExcept & e)
@@ -956,37 +968,37 @@ const MKeysIDArray_type DevicesHandler::getDeviceMKeysIDArray(const std::string 
 	}
 	catch (const GKDBusMessageWrongBuild & e)
 	{
-		DBus.abandonRemoteMethodCall();
+		_pDBus->abandonRemoteMethodCall();
 		LogRemoteCallFailure
 	}
 
 	return MKeysIDArray;
 }
 
-const GKeysIDArray_type DevicesHandler::getDeviceGKeysIDArray(const std::string & devID)
+GKeysIDArray_type DevicesHandler::getDeviceGKeysIDArray(const std::string & devID)
 {
 	GKeysIDArray_type GKeysIDArray;
-	const std::string remoteMethod(GK_DBUS_DAEMON_METHOD_GET_DEVICE_GKEYSID_ARRAY);
+	const std::string remoteMethod(LIBShared::GK_DBUS_DAEMON_METHOD_GET_DEVICE_GKEYSID_ARRAY);
 
 	try
 	{
-		DBus.initializeRemoteMethodCall(
+		_pDBus->initializeRemoteMethodCall(
 			_systemBus,
-			GLOGIK_DAEMON_DBUS_BUS_CONNECTION_NAME,
-			GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_OBJECT_PATH,
-			GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_INTERFACE,
-			remoteMethod.c_str()
+			LIBShared::GLOGIK_DAEMON_DBUS_BUS_CONNECTION_NAME,
+			LIBShared::GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_OBJECT_PATH,
+			LIBShared::GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_INTERFACE,
+			remoteMethod
 		);
-		DBus.appendStringToRemoteMethodCall(_clientID);
-		DBus.appendStringToRemoteMethodCall(devID);
+		_pDBus->appendStringToRemoteMethodCall(_clientID);
+		_pDBus->appendStringToRemoteMethodCall(devID);
 
-		DBus.sendRemoteMethodCall();
+		_pDBus->sendRemoteMethodCall();
 
 		try
 		{
-			DBus.waitForRemoteMethodCallReply();
+			_pDBus->waitForRemoteMethodCallReply();
 
-			GKeysIDArray = DBus.getNextGKeysIDArrayArgument();
+			GKeysIDArray = _pDBus->getNextGKeysIDArrayArgument();
 			GKLog3(trace, devID, " number of G-keys ID : ", GKeysIDArray.size())
 		}
 		catch (const GLogiKExcept & e)
@@ -996,7 +1008,7 @@ const GKeysIDArray_type DevicesHandler::getDeviceGKeysIDArray(const std::string 
 	}
 	catch (const GKDBusMessageWrongBuild & e)
 	{
-		DBus.abandonRemoteMethodCall();
+		_pDBus->abandonRemoteMethodCall();
 		LogRemoteCallFailure
 	}
 

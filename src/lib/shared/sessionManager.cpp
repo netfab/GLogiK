@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -20,16 +20,15 @@
  */
 
 #include <csignal>
+#include <cstdlib> // std::free
 
 #include <string>
-#include <iostream>
-#include <sstream>
 
 #include "lib/utils/utils.hpp"
 
 #include "sessionManager.hpp"
 
-namespace GLogiK
+namespace LIBShared
 {
 
 using namespace NSGKUtils;
@@ -37,6 +36,8 @@ using namespace NSGKUtils;
 bool SessionManager::stillRunning = true;
 
 SessionManager::SessionManager()
+	:	_pSMCConnexion(nullptr),
+		_pICEConnexion(nullptr)
 {
 	GK_LOG_FUNC
 
@@ -71,7 +72,7 @@ SessionManager::~SessionManager()
 	this->closeConnection();
 
 	if(_pClientID != nullptr)
-		free(_pClientID);
+		std::free(_pClientID);
 
 	GKLog(trace, "session manager destroyed")
 }
@@ -81,7 +82,7 @@ SessionManager::~SessionManager()
  *	public
  */
 
-const int SessionManager::openConnection(void)
+int SessionManager::openConnection()
 {
 	GK_LOG_FUNC
 
@@ -127,14 +128,16 @@ const int SessionManager::openConnection(void)
 	return _ICEfd;
 }
 
-const bool SessionManager::isSessionAlive(void)
+/* return true session is still alive */
+bool SessionManager::isAlive() const
 {
 	return SessionManager::stillRunning;
 }
 
-void SessionManager::processICEMessages(void)
+void SessionManager::processICEMessages()
 {
-	SessionManager::processICEMessages(_pICEConnexion);
+	if(_pICEConnexion != nullptr)
+		SessionManager::processICEMessages(_pICEConnexion);
 }
 
 /* -- */
@@ -142,7 +145,7 @@ void SessionManager::processICEMessages(void)
  *	private
  */
 
-void SessionManager::closeConnection(void)
+void SessionManager::closeConnection()
 {
 	GK_LOG_FUNC
 
@@ -165,11 +168,11 @@ void SessionManager::closeConnection(void)
 
 }
 
-void SessionManager::handleSignal(int signum)
+void SessionManager::handleSignal(const int signum)
 {
 	GK_LOG_FUNC
 
-	switch( signum )
+	switch(signum)
 	{
 		case SIGINT:
 		case SIGTERM:
@@ -269,5 +272,5 @@ void SessionManager::ShutdownCancelledCallback(
 	GKLog(trace, "SM shutdown cancelled call")
 }
 
-} // namespace GLogiK
+} // namespace LIBShared
 

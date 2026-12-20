@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,11 +19,12 @@
  *
  */
 
+#include "config.h"
+
 #include <chrono>
 #include <fstream>
 #include <iomanip>
-
-#include <config.h>
+#include <string_view>
 
 #include <boost/smart_ptr/shared_ptr.hpp>
 #include <boost/smart_ptr/make_shared_object.hpp>
@@ -37,6 +38,10 @@
 #include <boost/log/attributes/scoped_attribute.hpp>
 #include <boost/log/utility/setup/common_attributes.hpp>
 
+#include <boost/log/sources/severity_feature.hpp>
+#include <boost/log/sources/severity_logger.hpp>
+#include <boost/log/sources/record_ostream.hpp>
+
 #define UTILS_COMPILATION 1
 
 #include "GKLogging.hpp"
@@ -49,10 +54,11 @@ namespace NSGKUtils
 
 namespace chr = std::chrono;
 
-namespace expr = boost::log::expressions;
 namespace logging = boost::log;
-namespace sinks = boost::log::sinks;
-namespace attrs = boost::log::attributes;
+namespace expr = logging::expressions;
+namespace sinks = logging::sinks;
+namespace attrs = logging::attributes;
+namespace src = logging::sources;
 
 
 BOOST_LOG_ATTRIBUTE_KEYWORD(line_id, "LineID", unsigned int)
@@ -62,8 +68,30 @@ BOOST_LOG_ATTRIBUTE_KEYWORD(timeline, "Timeline", attrs::timer::value_type)
 BOOST_LOG_ATTRIBUTE_KEYWORD(thread_id, "ThreadID", attrs::current_thread_id::value_type)
 
 bool GKLogging::GKDebug = false;
+bool GKLogging::GKVerbose = false;
 bool GKLogging::initialized = false;
-src::severity_logger< severity_level > GKLogging::GKLogger;
+src::severity_logger< severity_level > GKLogger;
+
+LogStream::LogStream(severity_level severity)
+    :	_severity(severity)
+{
+}
+
+LogStream::~LogStream()
+{
+	BOOST_LOG_SEV(GKLogger, _severity) << this->_stream.str();
+}
+
+LogStream& LogStream::operator<<(std::ostream & (*manip)(std::ostream&))
+{
+	manip(this->_stream);
+	return *this;
+}
+
+LogStream GKLogging::log(severity_level severity)
+{
+	return LogStream(severity);
+}
 
 // The operator puts a human-friendly representation of the severity level to the stream
 std::ostream& operator<< (std::ostream& strm, severity_level level)
@@ -85,7 +113,7 @@ std::ostream& operator<< (std::ostream& strm, severity_level level)
 	return strm;
 }
 
-void GKLogging::init(void)
+void GKLogging::init()
 {
 	// Add attributes
 	logging::add_common_attributes();
@@ -93,7 +121,7 @@ void GKLogging::init(void)
 	GKLogging::initialized = true;
 }
 
-void GKLogging::initConsoleLog(void)
+void GKLogging::initConsoleLog(std::string_view baseName)
 {
 	if( ! GKLogging::initialized )
 		GKLogging::init();
@@ -108,6 +136,7 @@ void GKLogging::initConsoleLog(void)
 	consoleSink->set_formatter
 	(
 		expr::stream
+			<< baseName << ": "
 			<< std::hex << std::setw(8) << std::setfill('0') << line_id
 			<< std::dec << std::setfill(' ')
 			<< " - " << severity << "\t - "
@@ -121,7 +150,7 @@ void GKLogging::initConsoleLog(void)
 	logging::core::get()->add_sink(consoleSink);
 }
 
-void GKLogging::initDebugFile(const std::string & baseName, const fs::perms prms)
+void GKLogging::initDebugFile(std::string_view baseName, const fs::perms prms)
 {
 	if( ! GKLogging::initialized )
 		GKLogging::init();

@@ -1,6 +1,6 @@
 GLogiK, daemon to handle special features on some gaming keyboards
 
-Last release : version 0.8.22
+Last release : version 0.8.24
 
 Links
 =====
@@ -29,7 +29,7 @@ Features
 Build Dependencies
 ==================
 
- * dev-libs/boost >= 1.88.0
+ * dev-libs/boost >= 1.90.0
  * a libudev provider :
    - sys-fs/eudev
    - sys-fs/udev
@@ -42,12 +42,14 @@ Optional Build Dependencies
  * dev-libs/hidapi (libusb backend) >= 0.10.0
  * sys-apps/dbus >= 1.10.18
  * dev-libs/libevdev >= 1.5.7
+ * dev-libs/glib >= 2.88.2
+ * x11-base/xorg-proto >= 2025.1
  * x11-libs/libnotify >= 0.8.1
  * x11-libs/libICE
  * x11-libs/libSM
  * x11-libs/libX11
  * x11-libs/libXtst
- * Qt5/Qt6 packages : qtcore, qtgui, qtwidgets
+ * Qt6 packages : qtcore, qtgui, qtwidgets
 
 Runtime Dependencies
 ====================

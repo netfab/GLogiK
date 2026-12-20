@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,26 +19,24 @@
  *
  */
 
+#include "config.h"
+
 #include <poll.h>
 
-#include <cstring>
 #include <cstdlib>
 
-#include <syslog.h>
+#include <exception>
+#include <string>
 
-#include <new>
-#include <fstream>
-#include <iostream>
-#include <sstream>
+#include <syslog.h>
 
 #include <boost/filesystem.hpp>
 #include <boost/program_options.hpp>
 
-#include <config.h>
-
-#include "lib/utils/utils.hpp"
+#include "lib/dbus/GKDBus.hpp"
 #include "lib/shared/glogik.hpp"
 #include "lib/shared/sessionManager.hpp"
+#include "lib/utils/utils.hpp"
 
 #include "DBusHandler.hpp"
 #include "launcher.hpp"
@@ -51,12 +49,12 @@ namespace GLogiK
 
 using namespace NSGKUtils;
 
-DesktopServiceLauncher::DesktopServiceLauncher(const int& argc, char *argv[])
+DesktopServiceLauncher::DesktopServiceLauncher(const int argc, char *argv[])
 	:	_pid(0)
 {
 	GK_LOG_FUNC
 
-	openlog(DESKTOP_SERVICE_LAUNCHER_NAME, LOG_PID|LOG_CONS, LOG_USER);
+	openlog(LIBShared::GLOGIK_DESKTOP_SERVICE_LAUNCHER_NAME, LOG_PID|LOG_CONS, LOG_USER);
 
 	// initialize logging
 	try
@@ -66,10 +64,13 @@ DesktopServiceLauncher::DesktopServiceLauncher(const int& argc, char *argv[])
 
 #if DEBUGGING_ON
 		if(GKLogging::GKDebug)
-			GKLogging::initDebugFile(DESKTOP_SERVICE_LAUNCHER_NAME, fs::owner_read|fs::owner_write|fs::group_read);
+			GKLogging::initDebugFile(
+				LIBShared::GLOGIK_DESKTOP_SERVICE_LAUNCHER_NAME,
+				fs::owner_read|fs::owner_write|fs::group_read
+			);
 #endif
 
-		GKLogging::initConsoleLog();
+		GKLogging::initConsoleLog(LIBShared::GLOGIK_DESKTOP_SERVICE_LAUNCHER_NAME);
 	}
 	catch (const std::exception & e)
 	{
@@ -82,12 +83,14 @@ DesktopServiceLauncher::~DesktopServiceLauncher()
 {
 	GK_LOG_FUNC
 
-	LOG(info) << DESKTOP_SERVICE_LAUNCHER_NAME << " desktop service launcher process, bye !";
+	LOG(info)
+		<< LIBShared::GLOGIK_DESKTOP_SERVICE_LAUNCHER_NAME
+		<< " desktop service launcher process, bye !";
 
 	closelog();
 }
 
-int DesktopServiceLauncher::run(void)
+int DesktopServiceLauncher::run()
 {
 	GK_LOG_FUNC
 
@@ -95,7 +98,9 @@ int DesktopServiceLauncher::run(void)
 	/* -- -- -- */
 	/* -- -- -- */
 	{
-		LOG(info) << "Starting " << DESKTOP_SERVICE_LAUNCHER_NAME << " vers. " << VERSION;
+		LOG(info)
+			<< "Starting " << LIBShared::GLOGIK_DESKTOP_SERVICE_LAUNCHER_NAME
+			<< " vers. " << VERSION;
 
 		_pid = /*NSGKUtils::*/process::detach();
 
@@ -103,39 +108,46 @@ int DesktopServiceLauncher::run(void)
 	}
 
 	{
-		SessionManager session;
+		LIBShared::SessionManager session;
+		GKDBUS::GKDBus DBus;
 
-		NSGKDBus::GKDBus DBus(GLOGIK_DESKTOP_SERVICE_LAUNCHER_DBUS_ROOT_NODE_PATH);
-		DBus.init();
+		try
+		{ // <<<
+			DBus.init(); // may throw
 
-		DBus.connectToSessionBus(GLOGIK_DESKTOP_SERVICE_LAUNCHER_DBUS_BUS_CONNECTION_NAME);
+			// may throw
+			DBus.connectToSessionBus(LIBShared::GLOGIK_DESKTOP_SERVICE_LAUNCHER_DBUS_BUS_CONNECTION_NAME);
 
-		struct pollfd fds[1];
-		nfds_t nfds = 1;
+			struct pollfd fds[1];
+			nfds_t nfds = 1;
 
-		fds[0].fd = session.openConnection();
-		fds[0].events = POLLIN;
+			fds[0].fd = session.openConnection(); // may throw
+			fds[0].events = POLLIN;
 
-		DBusHandler handler(&DBus);
+			DBusHandler handler(&DBus); // may throw
 
-		while( session.isSessionAlive() )
-		{
-			int num = poll(fds, nfds, 150);
-
-			// data to read ?
-			if( num > 0 )
+			while( session.isAlive() )
 			{
-				if( fds[0].revents & POLLIN )
+				int num = poll(fds, nfds, 150);
+
+				// data to read ?
+				if( num > 0 )
 				{
-					session.processICEMessages();
-					continue;
+					if( fds[0].revents & POLLIN )
+					{
+						session.processICEMessages();
+						continue;
+					}
 				}
+
+				DBus.checkForMessages();
 			}
-
-			DBus.checkForMessages();
+		} // >>>
+		catch (const GLogiKExcept & e)
+		{
+			DBus.exit();
+			throw;
 		}
-
-		handler.cleanDBusRequests();
 
 		DBus.exit();
 	}
@@ -145,7 +157,7 @@ int DesktopServiceLauncher::run(void)
 	return EXIT_SUCCESS;
 }
 
-void DesktopServiceLauncher::parseCommandLine(const int& argc, char *argv[])
+void DesktopServiceLauncher::parseCommandLine(const int argc, char *argv[])
 {
 	GK_LOG_FUNC
 

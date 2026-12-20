@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,25 +19,25 @@
  *
  */
 
-#ifndef SRC_LIB_SHARED_SESSION_MANAGER_HPP_
-#define SRC_LIB_SHARED_SESSION_MANAGER_HPP_
+#pragma once
 
+#include <X11/ICE/ICElib.h>
 #include <X11/SM/SMlib.h>
 
 #define SM_ERROR_STRING_LENGTH 255
 
-namespace GLogiK
+namespace LIBShared
 {
 
 class SessionManager
 {
 	public:
-		SessionManager(void);
-		virtual ~SessionManager(void);
+		SessionManager();
+		virtual ~SessionManager();
 
-		const int openConnection(void);
-		const bool isSessionAlive(void);
-		void processICEMessages(void);
+		int openConnection();
+		bool isAlive() const;
+		void processICEMessages();
 
 	protected:
 
@@ -54,7 +54,7 @@ class SessionManager
 		char* _pClientID = nullptr;
 		char  _errorString[SM_ERROR_STRING_LENGTH+1] = { 0 };
 
-		void closeConnection(void);
+		void closeConnection();
 
 		static bool stillRunning;
 		static void handleSignal(int signum);
@@ -91,6 +91,4 @@ class SessionManager
 		);
 };
 
-} // namespace GLogiK
-
-#endif
+} // namespace LIBShared

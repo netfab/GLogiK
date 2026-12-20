@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,12 +19,18 @@
  *
  */
 
+#include "lib/dbus/ArgTypes/ArgBase.hpp" // ArgBase
+#include "lib/dbus/ArgTypes/string.hpp"  // ArgString
+#include "lib/dbus/ArgTypes/uint8.hpp"   // ArgUInt8
+
 #include "lib/utils/utils.hpp"
+
+#include "GKDBusEvent.hpp" // DBusEventType
+#include "callbackEvent.hpp"
 
 #include "SIGssyyy2b.hpp"
 
-
-namespace NSGKDBus
+namespace GKDBUS::Events
 {
 
 using namespace NSGKUtils;
@@ -41,11 +47,11 @@ template <>
 
 	try
 	{
-		const std::string arg1( ArgString::getNextStringArgument() );
-		const std::string arg2( ArgString::getNextStringArgument() );
-		const uint8_t arg3 = ArgUInt8::getNextByteArgument();
-		const uint8_t arg4 = ArgUInt8::getNextByteArgument();
-		const uint8_t arg5 = ArgUInt8::getNextByteArgument();
+		const std::string arg1( Types::ArgString::getNextStringArgument() );
+		const std::string arg2( Types::ArgString::getNextStringArgument() );
+		const std::uint8_t arg3 = Types::ArgUInt8::getNextByteArgument();
+		const std::uint8_t arg4 = Types::ArgUInt8::getNextByteArgument();
+		const std::uint8_t arg5 = Types::ArgUInt8::getNextByteArgument();
 
 		/* call two strings three bytes to bool callback */
 		ret = this->callback(arg1, arg2, arg3, arg4, arg5);
@@ -57,7 +63,7 @@ template <>
 	}
 
 	/* signals don't send reply */
-	if(this->eventType == GKDBusEventType::GKDBUS_EVENT_SIGNAL)
+	if(this->eventType == DBusEventType::DBUS_SIGNAL_EVENT)
 		return;
 
 	try
@@ -78,5 +84,5 @@ template <>
 	this->sendReply();
 }
 
-} // namespace NSGKDBus
+} // namespace GKDBUS::Events
 

@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,14 +19,23 @@
  *
  */
 
-#include <QtGlobal>
-#include <QVBoxLayout>
+#include <new>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include <qtversionchecks.h>
+#include <QAbstractItemView>
 #include <QFrame>
-#include <QStringList>
-#include <QScrollArea>
 #include <QHeaderView>
+#include <QList>
+#include <QScrollArea>
+#include <QString>
+#include <QStringList>
 #include <QTableWidget>
 #include <QTableWidgetItem>
+#include <QVBoxLayout>
+#include <Qt>
 
 #include "lib/utils/utils.hpp"
 
@@ -42,7 +51,7 @@ DependenciesTab::DependenciesTab(const GKDepsMap_type* const pDepsMap)
 {
 }
 
-void DependenciesTab::buildTab(void)
+void DependenciesTab::buildTab()
 {
 	GK_LOG_FUNC
 
@@ -85,13 +94,11 @@ void DependenciesTab::buildTab(void)
 			}
 
 			int row = 0;
-			for(const auto & depPair : (*_pDepsMap))
+			//  const auto & [GKBinary, GKDepsArray_type]
+			for(const auto & [GKBin, GKDeps] : (*_pDepsMap))
 			{
-				//const auto & GKBin = depPair.first;
-				const auto & GKDeps = depPair.second;
-
 				/* increasing rows */
-				depsTable->setRowCount( (depsTable->rowCount() + GKDeps.size()) );
+				depsTable->setRowCount( (depsTable->rowCount() + static_cast<int>(GKDeps.size())) );
 
 				for(const auto & GKDep : GKDeps)
 				{

@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,26 +19,31 @@
  *
  */
 
-#ifndef SRC_LIB_SHARED_GKEYS_BANKS_CAPABILITY_HPP_
-#define SRC_LIB_SHARED_GKEYS_BANKS_CAPABILITY_HPP_
+#pragma once
 
 #include <cstdint>
 
-#include <vector>
-#include <map>
-
-#include <boost/serialization/access.hpp>
-#include <boost/serialization/vector.hpp>
-#include <boost/serialization/map.hpp>
+// IWYU pragma: begin_keep
+#include <boost/serialization/vector.hpp> // (required macro_type into banksMap_type)
+#include <boost/serialization/map.hpp>    // (required by banksMap_type)
+// IWYU pragma: end_keep
 
 #include "include/base.hpp"
 #include "include/MBank.hpp"
 
-namespace GLogiK
+namespace boost { namespace serialization { class access; } }
+
+namespace LIBShared
 {
 
 class GKeysBanksCapability
 {
+	private:
+		using banksMap_type = GLogiK::banksMap_type;
+		using GKeysIDArray_type = GLogiK::GKeysIDArray_type;
+		using MKeysIDArray_type = GLogiK::MKeysIDArray_type;
+		using MKeysID = GLogiK::MKeysID;
+
 	public:
 		static const banksMap_type emptyGKeysBanks;
 
@@ -47,19 +52,19 @@ class GKeysBanksCapability
 			const GKeysIDArray_type & GKeysIDArray
 		);
 
-		banksMap_type & getBanks(void);
-		const banksMap_type & getBanks(void) const;
+		banksMap_type & getBanks();
+		const banksMap_type & getBanks() const;
 		void setBanks(const banksMap_type & GKeysBanks);
-		void checkBanksKeys(void) noexcept;
+		void checkBanksKeys() noexcept;
 
 		void setCurrentBankID(MKeysID bankID);
-		const MKeysID getCurrentBankID(void) const;
+		MKeysID getCurrentBankID() const;
 
-		void resetBank(const MKeysID bankID);
+		void resetBank(MKeysID bankID);
 
 	protected:
-		GKeysBanksCapability(void);
-		virtual ~GKeysBanksCapability(void) = 0;
+		GKeysBanksCapability();
+		virtual ~GKeysBanksCapability() = 0;
 
 		friend class boost::serialization::access;
 
@@ -74,11 +79,9 @@ class GKeysBanksCapability
 		banksMap_type _GKeysBanks;
 
 	private:
-		const MKeysID getBankID(const uint8_t num) const;
+		MKeysID getBankID(std::uint8_t num) const;
 
 		MKeysID _currentBankID;
 };
 
-} // namespace GLogiK
-
-#endif
+} // namespace LIBShared

@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -23,71 +23,44 @@
 
 #include "GKDBusEvent.hpp"
 
-namespace NSGKDBus
+namespace GKDBUS::Events
 {
 
 using namespace NSGKUtils;
 
-GKDBusEvent::GKDBusEvent(
-	const char* n,
-	const std::vector<DBusMethodArgument> & a,
-	GKDBusEventType t,
-	const bool i)
-		:	eventName(n),
-			arguments(a),
-			eventType(t),
-			introspectable(i)
+DBusEvent::DBusEvent(
+	const std::string & name,
+	const std::string & sender,
+	const std::vector<DBusEventArgument> & args,
+	DBusEventType type,
+	const bool intr)
+		:	arguments(args),
+			eventName(name),
+			eventSender(sender),
+			eventType(type),
+			introspectable(intr)
 {
 }
 
-GKDBusEvent::~GKDBusEvent()
+DBusEvent::~DBusEvent()
 {
 	GK_LOG_FUNC
 
-	GKLog2(trace, "destroying event : ", eventName)
+	std::string tr("destroying ");
+	tr += (this->eventType == DBusEventType::DBUS_SIGNAL_EVENT) ? "signal" : "method";
+	tr += " event: ";
+	tr += this->eventName;
+
+	GKLog(trace, tr)
 }
 
-/*
- * exception was thrown while building reply
- */
-void GKDBusEvent::sendReplyError(
+void DBusEvent::callback(
 	DBusConnection* const connection,
 	DBusMessage* message,
-	const char* errorString)
+	DBusMessage* asyncContainer)
 {
-	GK_LOG_FUNC
-
-	LOG(error) << "DBus reply failure : " << errorString;
-	this->abandonReply();	/* delete reply object if allocated */
-	this->buildAndSendErrorReply(connection, message, errorString);
+	this->runCallback(connection, message, asyncContainer);
 }
 
-/*
- * exception was thrown before or while running callback
- */
-void GKDBusEvent::sendCallbackError(
-	DBusConnection* const connection,
-	DBusMessage* message,
-	const char* errorString)
-{
-	GK_LOG_FUNC
-
-	LOG(error) << errorString;
-
-	if(this->eventType != GKDBusEventType::GKDBUS_EVENT_SIGNAL)
-	{ /* send error if something was wrong when running callback */
-		this->buildAndSendErrorReply(connection, message, errorString);
-	}
-}
-
-GKDBusIntrospectableSignal::GKDBusIntrospectableSignal(
-	const char* signalName,
-	const std::vector<DBusMethodArgument> & args)
-		:	name(signalName),
-			arguments(args)
-{
-}
-
-
-} // namespace NSGKDBus
+} // namespace GKDBUS::Events
 

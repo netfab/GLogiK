@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,17 +19,27 @@
  *
  */
 
-#include <stdexcept>
-#include <new>
-#include <string>
+#include "config.h"
 
+#include <cstdint>
+
+#include <new>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+#include <dbus/dbus-protocol.h> // DBUS_TYPE_* friends
 #include <dbus/dbus.h>
 
 #include "lib/utils/utils.hpp"
 
+#include "GKeysID.hpp"  // ArgGKeysID
+#include "TypeBase.hpp" // TypeBase
+#include "uint8.hpp"    // ArgUInt8
+
 #include "GKeysIDArray.hpp"
 
-namespace NSGKDBus
+namespace GKDBUS::Types
 {
 
 using namespace NSGKUtils;
@@ -41,7 +51,18 @@ void TypeGKeysIDArray::appendGKeysIDArray(const GLogiK::GKeysIDArray_type & keys
 
 	DBusMessageIter itContainer;
 
-	const uint8_t size = keysID.size();
+	std::uint8_t size = 0;
+
+	try
+	{
+		size = castContainerSizeToInteger<std::uint8_t>(keysID);
+	}
+	catch(const std::overflow_error & e)
+	{
+		LOG(error) << "GKeysIDArray_type: " << e.what();
+		throw GKDBusMessageWrongBuild(TypeBase::appendFailure);
+	}
+
 	this->appendUInt8(size);
 
 	if( ! dbus_message_iter_open_container(
@@ -54,7 +75,7 @@ void TypeGKeysIDArray::appendGKeysIDArray(const GLogiK::GKeysIDArray_type & keys
 
 	for(const GLogiK::GKeysID keyID : keysID)
 	{
-		const uint8_t value = toEnumType(keyID);
+		const std::uint8_t value = toEnumType(keyID);
 		if( ! dbus_message_iter_append_basic(&itContainer, DBUS_TYPE_BYTE, &value) )
 		{
 			LOG(error) << "GKeysID array append_basic failure, not enough memory";
@@ -80,7 +101,7 @@ void TypeGKeysIDArray::appendGKeysIDArray(const GLogiK::GKeysIDArray_type & keys
  * helper function to rebuild GKeysIDArray
  * see also TypeGKeysIDArray::appendGKeysIDArray
  */
-const GLogiK::GKeysIDArray_type ArgGKeysIDArray::getNextGKeysIDArrayArgument(void)
+GLogiK::GKeysIDArray_type ArgGKeysIDArray::getNextGKeysIDArrayArgument()
 {
 	GK_LOG_FUNC
 
@@ -125,5 +146,5 @@ const GLogiK::GKeysIDArray_type ArgGKeysIDArray::getNextGKeysIDArrayArgument(voi
 	return ret;
 }
 
-} // namespace NSGKDBus
+} // namespace GKDBUS::Types
 

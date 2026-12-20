@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,33 +19,32 @@
  *
  */
 
-#ifndef SRC_LIB_DBUS_MSG_GKDBUS_ARGTYPES_LCDPP_ARRAY_HPP_
-#define SRC_LIB_DBUS_MSG_GKDBUS_ARGTYPES_LCDPP_ARRAY_HPP_
+#pragma once
 
 #include <dbus/dbus.h>
 
-#include "TypeBase.hpp"
 #include "ArgBase.hpp"
+#include "TypeBase.hpp"
 
-#include "uint64.hpp"
 #include "string.hpp"
+#include "uint64.hpp"
 
 #include "include/LCDPP.hpp"
 
-namespace NSGKDBus
+namespace GKDBUS::Types
 {
 
 class TypeLCDPPArray
 	:	virtual private TypeBase,
-		virtual private TypeUInt64,
-		virtual private TypeString
+		virtual private TypeString,
+		virtual private TypeUInt64
 {
 	public:
 		void appendLCDPPArray(const GLogiK::LCDPPArray_type & pluginsArray);
 
 	protected:
-		TypeLCDPPArray(void) = default;
-		~TypeLCDPPArray(void) = default;
+		TypeLCDPPArray() = default;
+		~TypeLCDPPArray() = default;
 
 		void appendLCDPPArray(
 			DBusMessageIter *iter,
@@ -62,16 +61,14 @@ class ArgLCDPPArray
 		virtual private ArgString
 {
 	public:
-		static const GLogiK::LCDPPArray_type getNextLCDPPArrayArgument(void);
+		static GLogiK::LCDPPArray_type getNextLCDPPArrayArgument();
 
 	protected:
-		ArgLCDPPArray(void) = default;
-		~ArgLCDPPArray(void) = default;
+		ArgLCDPPArray() = default;
+		~ArgLCDPPArray() = default;
 
 	private:
 
 };
 
-} // namespace NSGKDBus
-
-#endif
+} // namespace GKDBUS::Types

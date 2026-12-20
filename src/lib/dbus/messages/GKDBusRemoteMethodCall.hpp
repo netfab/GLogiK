@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,8 +19,7 @@
  *
  */
 
-#ifndef SRC_LIB_DBUS_MSG_GKDBUS_REMOTE_METHOD_CALL_HPP_
-#define SRC_LIB_DBUS_MSG_GKDBUS_REMOTE_METHOD_CALL_HPP_
+#pragma once
 
 #include <cstdint>
 
@@ -28,14 +27,18 @@
 
 #include <dbus/dbus.h>
 
-#include "include/base.hpp"
-#include "include/MBank.hpp"
 #include "lib/dbus/GKDBusConnection.hpp"
 #include "lib/dbus/ArgTypes/string.hpp"
 
 #include "GKDBusMessage.hpp"
 
-namespace NSGKDBus
+namespace GLogiK
+{
+enum class GKeysID : std::uint8_t;
+enum class MKeysID : std::uint8_t;
+}
+
+namespace GKDBUS::Messages
 {
 
 class GKDBusRemoteMethodCall
@@ -44,10 +47,10 @@ class GKDBusRemoteMethodCall
 	public:
 		GKDBusRemoteMethodCall(
 			DBusConnection* wantedConnection,
-			const char* busName,
-			const char* objectPath,
-			const char* interface,
-			const char* method,
+			const std::string & busName,
+			const std::string & objectPath,
+			const std::string & interface,
+			const std::string & method,
 			DBusPendingCall** pending
 		);
 		~GKDBusRemoteMethodCall();
@@ -59,29 +62,32 @@ class GKDBusRemoteMethodCall
 };
 
 class GKDBusMessageRemoteMethodCall
-	:	virtual private ArgString
+	:	virtual private Types::ArgString
 {
+	private:
+		using BusConnection = GKDBUS::BusConnection;
+
 	public:
 		/* Remote Method Call with Pending Reply */
 		void initializeRemoteMethodCall(
 			BusConnection wantedConnection,
-			const char* busName,
-			const char* objectPath,
-			const char* interface,
-			const char* method
+			const std::string & busName,
+			const std::string & objectPath,
+			const std::string & interface,
+			const std::string & method
 		);
 
 		void appendStringToRemoteMethodCall(const std::string & value);
-		void appendUInt8ToRemoteMethodCall(const uint8_t value);
-		void appendUInt32ToRemoteMethodCall(const uint32_t value);
-		void appendUInt64ToRemoteMethodCall(const uint64_t value);
-		void appendGKeysIDToRemoteMethodCall(const GLogiK::GKeysID keyID);
-		void appendMKeysIDToRemoteMethodCall(const GLogiK::MKeysID bankID);
+		void appendUInt8ToRemoteMethodCall(std::uint8_t value);
+		void appendUInt32ToRemoteMethodCall(std::uint32_t value);
+		void appendUInt64ToRemoteMethodCall(std::uint64_t value);
+		void appendGKeysIDToRemoteMethodCall(GLogiK::GKeysID keyID);
+		void appendMKeysIDToRemoteMethodCall(GLogiK::MKeysID bankID);
 
-		void sendRemoteMethodCall(void);
-		void abandonRemoteMethodCall(void);
+		void sendRemoteMethodCall();
+		void abandonRemoteMethodCall();
 
-		void waitForRemoteMethodCallReply(void);
+		void waitForRemoteMethodCallReply();
 
 	protected:
 		GKDBusMessageRemoteMethodCall();
@@ -90,10 +96,10 @@ class GKDBusMessageRemoteMethodCall
 		/* Remote Method Call with Pending Reply */
 		void initializeRemoteMethodCall(
 			DBusConnection* const connection,
-			const char* busName,
-			const char* objectPath,
-			const char* interface,
-			const char* method
+			const std::string & busName,
+			const std::string & objectPath,
+			const std::string & interface,
+			const std::string & method
 		);
 
 	private:
@@ -103,7 +109,4 @@ class GKDBusMessageRemoteMethodCall
 		virtual DBusConnection* const getDBusConnection(BusConnection wantedConnection) const = 0;
 };
 
-} // namespace NSGKDBus
-
-#endif
-
+} // namespace GKDBUS::Messages

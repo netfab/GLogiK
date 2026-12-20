@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,94 +19,42 @@
  *
  */
 
-#ifndef SRC_LIB_SHARED_GLOGIK_HPP_
-#define SRC_LIB_SHARED_GLOGIK_HPP_
+#pragma once
+
+#include <cstdint> // std::uint8_t
 
 #include <string>
-#include <map>
+#include <string_view>
 
-#include "include/enums.hpp"
-#include "include/base.hpp"
 #include "include/DepsMap.hpp"
 
-#define GLOGIKS_DESKTOP_SERVICE_NAME "GLogiKs"
-
 namespace GLogiK
+{
+	enum class GKeysID : std::uint8_t;
+	enum class MKeysID : std::uint8_t;
+}
+
+namespace LIBShared
 {
 
 typedef const char* const c_str;
 
-extern c_str CONST_STRING_CLIENT;
-extern c_str CONST_STRING_DEVICE;
-extern c_str CONST_STRING_UNKNOWN_CLIENT;
-extern c_str CONST_STRING_UNKNOWN_DEVICE;
+extern c_str GLOGIK_DAEMON_NAME;
+extern c_str GLOGIK_DESKTOP_SERVICE_NAME;
+extern c_str GLOGIK_DESKTOP_SERVICE_LAUNCHER_NAME;
+extern c_str GLOGIK_QT_GUI_NAME;
+
 extern c_str CONST_STRING_METHOD_CALL_FAILURE;
 extern c_str CONST_STRING_METHOD_REPLY_FAILURE;
 
-/* M Keys */
-extern c_str M_KEY_M0;
-extern c_str M_KEY_M1;
-extern c_str M_KEY_M2;
-extern c_str M_KEY_M3;
-
-/* G Keys */
-extern c_str G_KEY_G1;
-extern c_str G_KEY_G2;
-extern c_str G_KEY_G3;
-extern c_str G_KEY_G4;
-extern c_str G_KEY_G5;
-extern c_str G_KEY_G6;
-extern c_str G_KEY_G7;
-extern c_str G_KEY_G8;
-extern c_str G_KEY_G9;
-extern c_str G_KEY_G10;
-extern c_str G_KEY_G11;
-extern c_str G_KEY_G12;
-extern c_str G_KEY_G13;
-extern c_str G_KEY_G14;
-extern c_str G_KEY_G15;
-extern c_str G_KEY_G16;
-extern c_str G_KEY_G17;
-extern c_str G_KEY_G18;
-
-/* LCD Keys */
-extern c_str LCD_KEY_L1;
-extern c_str LCD_KEY_L2;
-extern c_str LCD_KEY_L3;
-extern c_str LCD_KEY_L4;
-extern c_str LCD_KEY_L5;
-
-/* Media Keys */
-extern c_str XF86_AUDIO_NEXT;
-extern c_str XF86_AUDIO_PREV;
-extern c_str XF86_AUDIO_STOP;
-extern c_str XF86_AUDIO_PLAY;
-extern c_str XF86_AUDIO_MUTE;
-extern c_str XF86_AUDIO_RAISE_VOLUME;
-extern c_str XF86_AUDIO_LOWER_VOLUME;
-
 /* --- ---- --- */
 
-extern c_str KEY_LIGHT;
-extern c_str M_KEY_MR;
-extern c_str MUTE_HEADSET;
-extern c_str MUTE_MICRO;
-
-/* --- ---- --- */
-
-extern const std::map<Keys, c_str> keysNamesMap;
-extern const std::map<GKeysID, c_str> GKeysNamesMap;
-extern const std::map<Keys, MKeysID> keys2MKeysIDMap;
-extern const std::map<Keys, GKeysID> keys2GKeysIDMap;
-
-const std::string getKeyName(const Keys key);
-const std::string getGKeyName(const GKeysID keyID);
-const MKeysID getMKeyID(const Keys key);
-const GKeysID getGKeyID(const Keys key);
+std::string_view getGKeyName(GLogiK::GKeysID keyID);
+std::string_view getMKeyName(GLogiK::MKeysID keyID);
 
 void printVersionDeps(
 	const std::string & binaryVersion,
-	const GKDepsMap_type & dependencies
+	const GLogiK::GKDepsMap_type & dependencies
 );
 
 /* --- ---- --- */
@@ -116,7 +64,6 @@ void printVersionDeps(
  * --- ---- --- */
 
 /* daemon thread */
-extern c_str GLOGIK_DAEMON_DBUS_ROOT_NODE_PATH;
 extern c_str GLOGIK_DAEMON_DBUS_BUS_CONNECTION_NAME;
 	/* -- */
 extern c_str GLOGIK_DAEMON_CLIENTS_MANAGER_DBUS_OBJECT_PATH;
@@ -126,14 +73,12 @@ extern c_str GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_OBJECT_PATH;
 extern c_str GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_INTERFACE;
 
 /* desktop service launcher */
-extern c_str GLOGIK_DESKTOP_SERVICE_LAUNCHER_DBUS_ROOT_NODE_PATH;
 extern c_str GLOGIK_DESKTOP_SERVICE_LAUNCHER_DBUS_BUS_CONNECTION_NAME;
 	/* -- */
 //extern c_str GLOGIK_DESKTOP_SERVICE_LAUNCHER_SESSION_DBUS_OBJECT_PATH;
 //extern c_str GLOGIK_DESKTOP_SERVICE_LAUNCHER_SESSION_DBUS_INTERFACE;
 
 /* desktop service */
-extern c_str GLOGIK_DESKTOP_SERVICE_DBUS_ROOT_NODE_PATH;
 extern c_str GLOGIK_DESKTOP_SERVICE_DBUS_BUS_CONNECTION_NAME;
 	/* -- */
 //extern c_str GLOGIK_DESKTOP_SERVICE_SYSTEM_DBUS_OBJECT_PATH;
@@ -142,12 +87,11 @@ extern c_str GLOGIK_DESKTOP_SERVICE_DBUS_BUS_CONNECTION_NAME;
 extern c_str GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_OBJECT_PATH;
 extern c_str GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_INTERFACE;
 
-/* Qt5 gui */
-extern c_str GLOGIK_DESKTOP_QT5_DBUS_ROOT_NODE_PATH;
-extern c_str GLOGIK_DESKTOP_QT5_DBUS_BUS_CONNECTION_NAME;
+/* Qt gui */
+extern c_str GLOGIK_DESKTOP_QT_DBUS_BUS_CONNECTION_NAME;
 	/* -- */
-extern c_str GLOGIK_DESKTOP_QT5_SESSION_DBUS_OBJECT_PATH;
-extern c_str GLOGIK_DESKTOP_QT5_SESSION_DBUS_INTERFACE;
+extern c_str GLOGIK_DESKTOP_QT_SESSION_DBUS_OBJECT_PATH;
+extern c_str GLOGIK_DESKTOP_QT_SESSION_DBUS_INTERFACE;
 
 /* logind */
 extern c_str LOGIND_DBUS_BUS_CONNECTION_NAME;
@@ -160,7 +104,7 @@ extern c_str LOGIND_SESSION_DBUS_INTERFACE;
 /* freedesktop standard interfaces */
 extern c_str FREEDESKTOP_DBUS_PROPERTIES_STANDARD_INTERFACE;
 
-enum class SessionFramework : uint8_t
+enum class SessionFramework : std::uint8_t
 {
 	FW_UNKNOWN = 0,
 	FW_LOGIND,
@@ -213,6 +157,4 @@ extern c_str GK_DBUS_LAUNCHER_SIGNAL_SERVICE_START_REQUEST;
 extern c_str GK_DBUS_GUI_SIGNAL_DEVICES_UPDATED;
 extern c_str GK_DBUS_GUI_SIGNAL_DEVICE_CONFIGURATION_SAVED;
 
-} // namespace GLogiK
-
-#endif
+} // namespace LIBShared

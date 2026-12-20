@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,17 +19,27 @@
  *
  */
 
-#include <QStyle>
-#include <QHBoxLayout>
-#include <QTabWidget>
+#include <new>
+#include <string>
+#include <utility>
+#include <vector>
+
 #include <QClipboard>
 #include <QGuiApplication>
+#include <QHBoxLayout>
+#include <QIcon>
+#include <QObject>
+#include <QPushButton>
+#include <QString>
+#include <QStyle>
+#include <QTabWidget>
+#include <QVBoxLayout>
 
 #include "lib/utils/utils.hpp"
 
 #include "AboutTab.hpp"
-#include "LicenseTab.hpp"
 #include "DependenciesTab.hpp"
+#include "LicenseTab.hpp"
 
 #include "AboutDialog.hpp"
 
@@ -122,8 +132,15 @@ void AboutDialog::buildDialog(const GKDepsMap_type* const pDepsMap)
 		/* -- -- */
 
 		/* connect event to toggle copy button visibility */
-		QObject::connect(tabbedWidgets, &QTabWidget::currentChanged, this, &AboutDialog::setCopyButtonVisibility);
-		QObject::connect(_pCopyButton, &QPushButton::clicked, std::bind(&AboutDialog::copyToClipboard, this, pDepsMap));
+		QObject::connect(
+			tabbedWidgets, &QTabWidget::currentChanged,
+			this, &AboutDialog::setCopyButtonVisibility
+		);
+		QObject::connect(
+			_pCopyButton, &QPushButton::clicked,
+			// lambda
+			[this, pDepsMap]() -> void { this->copyToClipboard(pDepsMap); }
+		);
 	}
 	catch (const std::bad_alloc& e)
 	{
@@ -132,12 +149,12 @@ void AboutDialog::buildDialog(const GKDepsMap_type* const pDepsMap)
 	}
 }
 
-void AboutDialog::closeDialog(void)
+void AboutDialog::closeDialog()
 {
 	this->close();
 }
 
-void AboutDialog::setCopyButtonVisibility(int index)
+void AboutDialog::setCopyButtonVisibility(const int index)
 {
 	GK_LOG_FUNC
 
@@ -156,10 +173,9 @@ void AboutDialog::copyToClipboard(const GKDepsMap_type* const pDepsMap)
 	const int pad = 8;
 	QString text = QString("%1 %2 %3\n").arg("", 10).arg("built", pad).arg("run", pad);
 
-	for(const auto & depPair : (*pDepsMap))
+	//  const auto & [GKBinary, GKDepsArray_type]
+	for(const auto & [GKBin, GKDeps] : (*pDepsMap))
 	{
-		//const auto & GKBin = depPair.first;
-		const auto & GKDeps = depPair.second;
 		for(const auto & GKDep : GKDeps)
 		{
 			const char* d  = GKDep.getDependency().c_str();

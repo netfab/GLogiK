@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,13 +19,22 @@
  *
  */
 
+#include "config.h"
+
 #include <new>
+
+#include <dbus/dbus-protocol.h> // DBUS_TYPE_INVALID and friends
+
+#include "lib/dbus/ArgTypes/ArgBase.hpp" // ArgBase
+#include "lib/dbus/ArgTypes/string.hpp"  // ArgString
+#include "lib/dbus/ArgTypes/uint64.hpp"  // ArgUInt64
 
 #include "lib/utils/utils.hpp"
 
+#include "GKDBusMessage.hpp"
 #include "GKDBusReply.hpp"
 
-namespace NSGKDBus
+namespace GKDBUS::Messages
 {
 
 using namespace NSGKUtils;
@@ -162,7 +171,7 @@ void GKDBusMessageReply::appendGKDepsMapToReply(const GLogiK::GKDepsMap_type & d
 		_reply->appendGKDepsMap(depsMap);
 }
 
-void GKDBusMessageReply::appendUInt64ToReply(const uint64_t value)
+void GKDBusMessageReply::appendUInt64ToReply(const std::uint64_t value)
 {
 	if(_reply != nullptr) /* sanity check */
 		_reply->appendUInt64(value);
@@ -223,7 +232,7 @@ void GKDBusMessageReply::appendAsyncArgsToReply(DBusMessage* asyncContainer)
 	}
 }
 
-void GKDBusMessageReply::sendReply(void)
+void GKDBusMessageReply::sendReply()
 {
 	GK_LOG_FUNC
 
@@ -237,7 +246,7 @@ void GKDBusMessageReply::sendReply(void)
 	_reply = nullptr;
 }
 
-void GKDBusMessageReply::abandonReply(void)
+void GKDBusMessageReply::abandonReply()
 {
 	GK_LOG_FUNC
 
@@ -253,5 +262,5 @@ void GKDBusMessageReply::abandonReply(void)
 	}
 }
 
-} // namespace NSGKDBus
+} // namespace GKDBUS::Messages
 

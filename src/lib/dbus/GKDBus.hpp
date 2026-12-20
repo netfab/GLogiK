@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,8 +19,9 @@
  *
  */
 
-#ifndef SRC_LIB_DBUS_GKDBUS_HPP_
-#define SRC_LIB_DBUS_GKDBUS_HPP_
+#pragma once
+
+#include "config.h"
 
 #include <cstdint>
 
@@ -29,14 +30,14 @@
 
 #include <dbus/dbus.h>
 
-#include "lib/utils/utils.hpp"
-
 #include "GKDBusConnection.hpp"
 #include "GKDBusEvents.hpp"
 
 #include "messages/GKDBusRemoteMethodCall.hpp"
 #include "messages/GKDBusBroadcastSignal.hpp"
 #include "messages/GKDBusAsyncContainer.hpp"
+#include "messages/GKDBusReply.hpp"
+#include "messages/GKDBusErrorReply.hpp"
 
 #include "ArgTypes/boolean.hpp"
 #include "ArgTypes/int32.hpp"
@@ -52,61 +53,66 @@
 #include "ArgTypes/LCDPPArray.hpp"
 #include "ArgTypes/DepsMap.hpp"
 
-namespace NSGKDBus
+namespace GKDBUS
 {
 
-enum class ConnectionFlag : uint8_t
+enum class ConnectionFlag : std::uint8_t
 {
 	GKDBUS_SINGLE = 0,
 	GKDBUS_MULTIPLE,
 };
 
 class GKDBus
-	:	public GKDBusEvents,
-		virtual public GKDBusMessageRemoteMethodCall,
-		public GKDBusMessageBroadcastSignal,
-		public GKDBusMessageAsyncContainer,
-		virtual public ArgString,
-		virtual public ArgStringArray,
-		public ArgBoolean,
-		virtual public ArgInt32,
-		virtual public ArgUInt8,
-		virtual public ArgUInt16,
-		virtual public ArgUInt64,
-		public ArgMacro,
-		public ArgDevicesMap,
-		public ArgGKeysIDArray,
-		public ArgMKeysIDArray,
-		public ArgLCDPPArray,
-		public ArgGKDepsMap
+	:	public GKDBUS::Events::GKDBusEvents,
+		virtual public GKDBUS::Messages::GKDBusMessageRemoteMethodCall,
+		public GKDBUS::Messages::GKDBusMessageBroadcastSignal,
+		public GKDBUS::Messages::GKDBusMessageAsyncContainer,
+		private GKDBUS::Messages::GKDBusMessageReply,
+		private GKDBUS::Messages::GKDBusMessageErrorReply,
+		virtual public Types::ArgString,
+		virtual public Types::ArgStringArray,
+		public Types::ArgBoolean,
+		virtual public Types::ArgInt32,
+		virtual public Types::ArgUInt8,
+		virtual public Types::ArgUInt16,
+		virtual public Types::ArgUInt64,
+		public Types::ArgMacro,
+		public Types::ArgDevicesMap,
+		public Types::ArgGKeysIDArray,
+		public Types::ArgMKeysIDArray,
+		public Types::ArgLCDPPArray,
+		public Types::ArgGKDepsMap
 {
+	private:
+		using BusConnection = GKDBUS::BusConnection;
+
 	public:
-		GKDBus(const std::string & rootNodePath);
-		~GKDBus(void);
+		GKDBus();
+		~GKDBus();
 
-		static const BusConnection SystemBus;
-		static const BusConnection SessionBus;
-		static const std::string getDBusVersion(void);
+		static constexpr BusConnection  SystemBus = BusConnection::GKDBUS_SYSTEM;
+		static constexpr BusConnection SessionBus = BusConnection::GKDBUS_SESSION;
+		static std::string getDBusVersion();
 
-		void init(void);
+		void init();
 
-		const std::string & getBuiltAgainstDBusVersion(void)
+		const std::string & getBuiltAgainstDBusVersion()
 		{
 			return _builtAgainstDBusVersion;
 		}
 
 		void connectToSystemBus(
-			const char* connectionName,
-			const ConnectionFlag flag = ConnectionFlag::GKDBUS_SINGLE
+			const std::string & connectionName,
+			ConnectionFlag flag = ConnectionFlag::GKDBUS_SINGLE
 		);
 		void connectToSessionBus(
-			const char* connectionName,
-			const ConnectionFlag flag = ConnectionFlag::GKDBUS_SINGLE
+			const std::string & connectionName,
+			ConnectionFlag flag = ConnectionFlag::GKDBUS_SINGLE
 		);
 
-		void exit(void) noexcept;
+		void exit() noexcept;
 
-		void checkForMessages(void) noexcept;
+		void checkForMessages() noexcept;
 
 	protected:
 
@@ -128,23 +134,21 @@ class GKDBus
 
 		bool _initDone;
 
-		void disconnectFromSystemBus(void) noexcept;
-		void disconnectFromSessionBus(void) noexcept;
+		void disconnectFromSystemBus() noexcept;
+		void disconnectFromSessionBus() noexcept;
 
-		void checkDBusMessage(
+		bool checkDBusMessage(
 			DBusConnection* const connection,
 			DBusMessage* message
 		);
 		void checkForBusMessages(
-			const BusConnection bus,
+			BusConnection bus,
 			DBusConnection* const connection
 		) noexcept;
 		void checkReleasedName(int ret) noexcept;
-		void checkDBusError(const char* error);
+		void checkDBusError(const std::string & errorMessage);
 		DBusConnection* const getDBusConnection(BusConnection bus) const;
-		const unsigned int getDBusRequestFlags(const ConnectionFlag flag) noexcept;
+		unsigned int getDBusRequestFlags(ConnectionFlag flag) noexcept;
 };
 
-} // namespace NSGKDBus
-
-#endif
+} // namespace GKDBUS

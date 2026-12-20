@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,49 +19,65 @@
  *
  */
 
-#ifndef SRC_BIN_DAEMON_SLEEP_INHIBITION_HPP_
-#define SRC_BIN_DAEMON_SLEEP_INHIBITION_HPP_
+#pragma once
+
+#include <cstdint>
+
+#include <string>
 
 #include "lib/dbus/GKDBus.hpp"
 #include "lib/shared/glogik.hpp"
-
-#include "devicesManager.hpp"
+#include "lib/utils/utils.hpp"
 
 #define LogRemoteCallFailure \
-	LOG(critical) << remoteMethod.c_str() << CONST_STRING_METHOD_CALL_FAILURE << e.what();
+	LOG(critical) \
+		<< remoteMethod \
+		<< LIBShared::CONST_STRING_METHOD_CALL_FAILURE << e.what();
 #define LogRemoteCallGetReplyFailure \
-	LOG(error) << remoteMethod.c_str() << CONST_STRING_METHOD_REPLY_FAILURE << e.what();
+	LOG(error) \
+		<< remoteMethod \
+		<< LIBShared::CONST_STRING_METHOD_REPLY_FAILURE << e.what();
 
-namespace GLogiK
+namespace Managers::Devices
+{
+	class DevicesManager;
+}
+
+namespace GLogiK::Daemon
 {
 
 class SleepInhibition
 {
+	private:
+		using BusConnection = GKDBUS::BusConnection;
+		using GKDBus = GKDBUS::GKDBus;
+		using DevicesManager = Managers::Devices::DevicesManager;
+
 	public:
 
 	protected:
-		SleepInhibition(void);
-		~SleepInhibition(void);
+		SleepInhibition();
+		~SleepInhibition();
 
 		void startSleepInhibition(
-			NSGKDBus::GKDBus* const pDBus,
+			GKDBus* const pDBus,
 			DevicesManager* const pDevicesManager
 		);
-		void stopSleepInhibition(void) noexcept;
+		void stopSleepInhibition() noexcept;
 
 	private:
-		const NSGKDBus::BusConnection & _systemBus = NSGKDBus::GKDBus::SystemBus;
-		NSGKDBus::GKDBus* _pDBus;
+		static constexpr BusConnection _systemBus = GKDBus::SystemBus;
+		GKDBus* _pDBus;
 		DevicesManager* _pDevicesManager;
 
-		SessionFramework _sessionFramework;
-		int32_t _delayLockPID;
+		using SessionFramework = LIBShared::SessionFramework;
 
-		void inhibitSleepState(void);
-		void handleSleepEvent(const bool mode);
-		void releaseDelayLock(void);
+		SessionFramework _sessionFramework;
+		std::int32_t _delayLockPID;
+
+		void inhibitSleepState();
+		void handleSleepEvent(bool mode);
+		void releaseDelayLock();
 };
 
-} // namespace GLogiK
-
-#endif
+} // namespace GLogiK::Daemon

@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,10 +19,12 @@
  *
  */
 
+#include <cstdlib>
+
+#include <syslog.h>
+
 #include "lib/utils/utils.hpp"
 #include "daemon.hpp"
-
-using namespace GLogiK;
 
 int main(int argc, char *argv[])
 {
@@ -30,7 +32,7 @@ int main(int argc, char *argv[])
 
 	try
 	{
-		GLogiKDaemon daemon(argc, argv);
+		GLogiK::Daemon::GLogiKDaemon daemon(argc, argv);
 		return daemon.run();
 	}
 	catch(const InitFailure & e)

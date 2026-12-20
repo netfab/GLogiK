@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,11 +19,22 @@
  *
  */
 
-#include <QVBoxLayout>
+#include <cstdint>
+
+#include <new>
+
+#include <QColorDialog>
+#include <QFrame>
 #include <QHBoxLayout>
+#include <QLabel>
+#include <QObject>
+#include <Qt>
+#include <QVBoxLayout>
+#include <QWidget>
 
 #include "lib/utils/utils.hpp"
 
+#include "Tab.hpp"
 #include "BacklightColorTab.hpp"
 
 namespace GLogiK
@@ -32,7 +43,7 @@ namespace GLogiK
 using namespace NSGKUtils;
 
 BacklightColorTab::BacklightColorTab(
-	NSGKDBus::GKDBus* pDBus,
+	GKDBus* pDBus,
 	const QString & name)
 	:	Tab(pDBus),
 		_pCurrentColorLabel(nullptr),
@@ -46,7 +57,7 @@ BacklightColorTab::~BacklightColorTab()
 {
 }
 
-void BacklightColorTab::buildTab(void)
+void BacklightColorTab::buildTab()
 {
 	GK_LOG_FUNC
 
@@ -58,7 +69,7 @@ void BacklightColorTab::buildTab(void)
 		this->setLayout(vBox);
 
 		/* -- -- -- */
-		vBox->addWidget( this->getHLine() );
+		vBox->addWidget(this->getHLine()); // QFrame*
 		/* -- -- -- */
 
 		_colorDialog = new QColorDialog();
@@ -75,7 +86,7 @@ void BacklightColorTab::buildTab(void)
 		vBox->addStretch();
 
 		/* -- -- -- */
-		vBox->addWidget( this->getHLine() );
+		vBox->addWidget(this->getHLine()); // QFrame*
 		/* -- -- -- */
 
 		{
@@ -112,7 +123,7 @@ void BacklightColorTab::buildTab(void)
 		}
 
 		/* -- -- -- */
-		vBox->addWidget( this->getHLine() );
+		vBox->addWidget(this->getHLine()); // QFrame*
 		/* -- -- -- */
 
 		QObject::connect(
@@ -127,14 +138,14 @@ void BacklightColorTab::buildTab(void)
 	}
 }
 
-const QColor & BacklightColorTab::getAndSetNewColor(void)
+const QColor & BacklightColorTab::getAndSetNewColor()
 {
 	this->setCurrentColorLabel(_newColor);
 	_pApplyButton->setEnabled( ! (_newColor == _currentColor) );
 	return _newColor;
 }
 
-void BacklightColorTab::disableApplyButton(void)
+void BacklightColorTab::disableApplyButton()
 {
 	_pApplyButton->setEnabled(false);
 }
@@ -145,7 +156,7 @@ void BacklightColorTab::updateTab(const DeviceProperties & device, const std::st
 
 	GKLog2(trace, "updating BacklightColorTab, device ", devID)
 
-	uint8_t r, g, b = 0; device.getRGBBytes(r, g, b);
+	std::uint8_t r, g, b = 0; device.getRGBBytes(r, g, b);
 	QColor color(r, g, b);
 
 	GKLog2(trace, "updating BacklightColorTab, color : ", color.name().toStdString())
@@ -154,7 +165,7 @@ void BacklightColorTab::updateTab(const DeviceProperties & device, const std::st
 	_colorDialog->setCurrentColor(color);
 }
 
-const QString BacklightColorTab::getBlackBorderedStyleSheetColor(const QColor & color) const
+QString BacklightColorTab::getBlackBorderedStyleSheetColor(const QColor & color) const
 {
 	QString style("border:1px solid black;");
 	style += " background-color:" + color.name() + ";";

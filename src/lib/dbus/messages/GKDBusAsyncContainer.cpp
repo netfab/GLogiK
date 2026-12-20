@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,13 +19,16 @@
  *
  */
 
-#include <new>
+#include "config.h"
+
+#include <dbus/dbus-protocol.h> // DBUS_MESSAGE_TYPE_ERROR
 
 #include "lib/utils/utils.hpp"
 
+#include "GKDBusMessage.hpp"
 #include "GKDBusAsyncContainer.hpp"
 
-namespace NSGKDBus
+namespace GKDBUS::Messages
 {
 
 using namespace NSGKUtils;
@@ -39,7 +42,7 @@ void GKDBusMessageAsyncContainer::appendAsyncString(const std::string & value)
 	this->appendString(value);
 }
 
-void GKDBusMessageAsyncContainer::appendAsyncUInt64(const uint64_t value)
+void GKDBusMessageAsyncContainer::appendAsyncUInt64(const std::uint64_t value)
 {
 	this->appendUInt64(value);
 }
@@ -48,24 +51,24 @@ void GKDBusMessageAsyncContainer::appendAsyncUInt64(const uint64_t value)
 /*  protected  */
 /* --- --- --- */
 
-GKDBusMessageAsyncContainer::GKDBusMessageAsyncContainer(void)
+GKDBusMessageAsyncContainer::GKDBusMessageAsyncContainer()
 	:	GKDBusMessage(nullptr, true)
 {
 	this->newAsyncContainer();
 }
 
-GKDBusMessageAsyncContainer::~GKDBusMessageAsyncContainer(void)
+GKDBusMessageAsyncContainer::~GKDBusMessageAsyncContainer()
 {
 	this->freeAsyncContainer();
 }
 
-void GKDBusMessageAsyncContainer::resetAsyncContainer(void)
+void GKDBusMessageAsyncContainer::resetAsyncContainer()
 {
 	this->freeAsyncContainer();
 	this->newAsyncContainer();
 }
 
-DBusMessage* GKDBusMessageAsyncContainer::getAsyncContainer(void) const
+DBusMessage* GKDBusMessageAsyncContainer::getAsyncContainer() const
 {
 	return _message;
 }
@@ -74,7 +77,7 @@ DBusMessage* GKDBusMessageAsyncContainer::getAsyncContainer(void) const
 /*   private   */
 /* --- --- --- */
 
-void GKDBusMessageAsyncContainer::newAsyncContainer(void)
+void GKDBusMessageAsyncContainer::newAsyncContainer()
 {
 	GK_LOG_FUNC
 
@@ -96,7 +99,7 @@ void GKDBusMessageAsyncContainer::newAsyncContainer(void)
 #endif
 }
 
-void GKDBusMessageAsyncContainer::freeAsyncContainer(void)
+void GKDBusMessageAsyncContainer::freeAsyncContainer()
 {
 	GK_LOG_FUNC
 
@@ -114,5 +117,5 @@ void GKDBusMessageAsyncContainer::freeAsyncContainer(void)
 #endif
 }
 
-} // namespace NSGKDBus
+} // namespace GKDBUS::Messages
 

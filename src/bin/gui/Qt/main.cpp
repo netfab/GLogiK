@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,12 +19,17 @@
  *
  */
 
+#include "config.h"
+
 #include <cstdlib>
 
-#include <QString>
 #include <QApplication>
 #include <QIcon>
+#include <QString>
 
+#include <syslog.h>
+
+#include "lib/shared/glogik.hpp"
 #include "lib/utils/utils.hpp"
 
 #include "mainWindow.hpp"
@@ -53,7 +58,7 @@ int main(int argc, char *argv[])
 		window.build();
 
 		window.setFixedSize(800, 600);
-		window.setWindowTitle("GKcQt");
+		window.setWindowTitle(LIBShared::GLOGIK_QT_GUI_NAME);
 
 		{
 			QString icon(DATA_DIR);

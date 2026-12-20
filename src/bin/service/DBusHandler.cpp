@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,15 +19,25 @@
  *
  */
 
-#include <sstream>
-#include <new>
-#include <functional>
-#include <stdexcept>
+#include "config.h"
+
 #include <csignal>
+#include <cstdint>
+
+#include <map>
+#include <sstream>
+#include <string>
+#include <utility>
+#include <vector>
 
 #include "lib/shared/glogik.hpp"
+#include "lib/utils/utils.hpp"
 
+#include "devicesHandler.hpp"
 #include "DBusHandler.hpp"
+#include "GKeysEventManager.hpp"
+
+#include "lib/dbus/ArgTypes/DevicesMap.hpp"
 
 #include "include/MBank.hpp"
 
@@ -37,17 +47,22 @@ namespace GLogiK
 using namespace NSGKUtils;
 
 bool DBusHandler::WantToExit = false;
+bool DBusHandler::WantToRestart = false;
 
 DBusHandler::DBusHandler(
 	pid_t pid,
-	NSGKUtils::FileSystem* pGKfs,
+	FileSystem* pGKfs,
+	GKDBus* pDBus,
 	GKDepsMap_type* dependencies)
 	:	_clientID("undefined"),
 		_daemonVersion("unknown"),
 		_CURRENT_SESSION_DBUS_OBJECT_PATH(""),
 		_sessionState(""),
 		_pDepsMap(dependencies),
+		_pDBus(pDBus),
+		_pGKfs(pGKfs),
 		_sessionFramework(SessionFramework::FW_UNKNOWN),
+		_devicesUpdatedEvent(false),
 		_registerStatus(false)
 {
 	GK_LOG_FUNC
@@ -67,6 +82,7 @@ DBusHandler::DBusHandler(
 		this->initializeGKDBusSignals();
 		this->initializeGKDBusMethods();
 
+		_devices.setDBus(_pDBus);
 		_devices.setClientID(_clientID);
 
 		this->initializeDevices();
@@ -106,22 +122,23 @@ DBusHandler::~DBusHandler()
  * --- --- --- --- --- --- --- --- --- --- --- --- --- --- ---
  */
 
-void DBusHandler::checkNotifyEvents(NSGKUtils::FileSystem* pGKfs)
+void DBusHandler::checkNotifyEvents()
 {
 	GK_LOG_FUNC
 
 	DevicesFilesMap_type devicesMap = _devices.getDevicesFilesMap();
 
 	/* can thow */
-	pGKfs->readNotifyEvents( devicesMap );
+	_pGKfs->readNotifyEvents(devicesMap);
 
-	for( const auto & device : devicesMap )
+	//  const auto & [std::string, const std::string]
+	for(const auto & [devID, devFile] : devicesMap)
 	{
 		GKLog4(trace,
-			device.first, " filesystem notification event",
-			"reloading file : ", device.second
+			devID, " filesystem notification event",
+			"reloading file : ", devFile
 		)
-		_devices.reloadDeviceConfigurationFile(device.first);
+		_devices.reloadDeviceConfigurationFile(devID);
 
 		/*
 		 * force state update, to load active user's parameters
@@ -132,10 +149,50 @@ void DBusHandler::checkNotifyEvents(NSGKUtils::FileSystem* pGKfs)
 	}
 }
 
-/* return false if we want to exit on next main loop run */
-const bool DBusHandler::getExitStatus(void) const
+DevicesMap_type DBusHandler::getDevicesMap()
 {
-	return ( ! DBusHandler::WantToExit );
+	GK_LOG_FUNC
+
+	GKLog(trace, "building DevicesMap_type map")
+
+	const std::vector<std::string> stringArray( this->getDevicesList("reserved") );
+
+	return GKDBUS::Types::ArgDevicesMap::getDevicesMapFromStringArray(stringArray);
+}
+
+void DBusHandler::resetDevicesUpdatedEvent()
+{
+	_devicesUpdatedEvent = false;
+}
+
+void DBusHandler::restartService()
+{
+	DBusHandler::WantToExit = true;
+	DBusHandler::WantToRestart = true;
+}
+
+void DBusHandler::startDevice(const std::string & devID)
+{
+	this->deviceStatusChangeRequest(devID, LIBShared::GK_DBUS_DAEMON_METHOD_START_DEVICE);
+}
+
+void DBusHandler::stopDevice(const std::string & devID)
+{
+	this->deviceStatusChangeRequest(devID, LIBShared::GK_DBUS_DAEMON_METHOD_STOP_DEVICE);
+}
+
+void DBusHandler::restartDevice(const std::string & devID)
+{
+	this->deviceStatusChangeRequest(devID, LIBShared::GK_DBUS_DAEMON_METHOD_RESTART_DEVICE);
+}
+
+/* return true if we want to exit on next main loop iteration */
+bool DBusHandler::wantToStop() const
+{
+	if(DBusHandler::WantToRestart)
+		this->sendServiceStartRequest();
+
+	return DBusHandler::WantToExit;
 }
 
 void DBusHandler::prepareToStop(const bool notifications)
@@ -150,6 +207,8 @@ void DBusHandler::prepareToStop(const bool notifications)
 		 * Anyway, devices are always initialized *after* a successful registration. */
 		_devices.clearDevices(notifications);
 
+		this->updateSystrayContextMenu();
+
 		this->unregisterWithDaemon();
 
 		/* send signal to GUI */
@@ -161,49 +220,49 @@ void DBusHandler::prepareToStop(const bool notifications)
 	}
 }
 
-void DBusHandler::cleanGKDBusEvents(void) noexcept
+void DBusHandler::cleanGKDBusEvents() noexcept
 {
 	GK_LOG_FUNC
 
 	GKLog(trace, "cleaning GKDBus configuration")
 
 	/* remove SessionMessageHandler D-Bus interface and object */
-	DBus.removeMethodsInterface(_sessionBus,
-		GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_OBJECT_PATH,
-		GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_INTERFACE);
+	_pDBus->removeInterface(_sessionBus,
+		LIBShared::GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_OBJECT_PATH,
+		LIBShared::GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_INTERFACE);
 
 	/* remove GUISessionMessageHandler D-Bus interface and object */
-	DBus.removeSignalsInterface(_sessionBus,
-		GLOGIK_DESKTOP_QT5_DBUS_BUS_CONNECTION_NAME,
-		GLOGIK_DESKTOP_QT5_SESSION_DBUS_OBJECT_PATH,
-		GLOGIK_DESKTOP_QT5_SESSION_DBUS_INTERFACE);
+	_pDBus->removeInterface(_sessionBus,
+		LIBShared::GLOGIK_DESKTOP_QT_SESSION_DBUS_OBJECT_PATH,
+		LIBShared::GLOGIK_DESKTOP_QT_SESSION_DBUS_INTERFACE);
 
 	/* remove DevicesManager D-Bus interface and object */
-	DBus.removeSignalsInterface(_systemBus,
-		GLOGIK_DAEMON_DBUS_BUS_CONNECTION_NAME,
-		GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_OBJECT_PATH,
-		GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_INTERFACE);
+	_pDBus->removeInterface(_systemBus,
+		LIBShared::GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_OBJECT_PATH,
+		LIBShared::GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_INTERFACE);
 
 	/* remove ClientsManager D-Bus interface and object */
-	DBus.removeSignalsInterface(_systemBus,
-		GLOGIK_DAEMON_DBUS_BUS_CONNECTION_NAME,
-		GLOGIK_DAEMON_CLIENTS_MANAGER_DBUS_OBJECT_PATH,
-		GLOGIK_DAEMON_CLIENTS_MANAGER_DBUS_INTERFACE);
+	_pDBus->removeInterface(_systemBus,
+		LIBShared::GLOGIK_DAEMON_CLIENTS_MANAGER_DBUS_OBJECT_PATH,
+		LIBShared::GLOGIK_DAEMON_CLIENTS_MANAGER_DBUS_INTERFACE);
 
 	/* remove PropertyChanged signal event */
 	switch(_sessionFramework)
 	{
 		/* logind */
 		case SessionFramework::FW_LOGIND:
-			DBus.removeSignalsInterface(_systemBus,
-				LOGIND_DBUS_BUS_CONNECTION_NAME,
+			_pDBus->removeInterface(_systemBus,
 				_CURRENT_SESSION_DBUS_OBJECT_PATH.c_str(),
-				FREEDESKTOP_DBUS_PROPERTIES_STANDARD_INTERFACE);
+				LIBShared::FREEDESKTOP_DBUS_PROPERTIES_STANDARD_INTERFACE);
 			break;
 		default:
 			LOG(warning) << "unknown session tracker";
 			break;
 	}
+
+	_pDBus->removeIntrospectableSignalsInterface(_sessionBus,
+		LIBShared::GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_OBJECT_PATH,
+		LIBShared::GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_INTERFACE);
 }
 
 /*
@@ -216,7 +275,7 @@ void DBusHandler::cleanGKDBusEvents(void) noexcept
  * --- --- --- --- --- --- --- --- --- --- --- --- --- --- --- ---
  */
 
-void DBusHandler::handleSignal(int signum)
+void DBusHandler::handleSignal(const int signum)
 {
 	GK_LOG_FUNC
 
@@ -228,7 +287,7 @@ void DBusHandler::handleSignal(int signum)
 			process::resetSignalHandler(SIGUSR1);
 
 			DBusHandler::WantToExit = true;
-			DBusHandler::sendServiceStartRequest();
+			DBusHandler::WantToRestart = true;
 			break;
 		default:
 			LOG(warning) << process::getSignalHandlingDesc(signum, " --> unhandled");
@@ -239,7 +298,7 @@ void DBusHandler::handleSignal(int signum)
 /*
  * register against the daemon, throws on failure
  */
-void DBusHandler::registerWithDaemon(void)
+void DBusHandler::registerWithDaemon()
 {
 	GK_LOG_FUNC
 
@@ -249,29 +308,29 @@ void DBusHandler::registerWithDaemon(void)
 		return;
 	}
 
-	const std::string remoteMethod(GK_DBUS_DAEMON_METHOD_REGISTER_CLIENT);
+	const std::string remoteMethod(LIBShared::GK_DBUS_DAEMON_METHOD_REGISTER_CLIENT);
 
 	try
 	{
-		DBus.initializeRemoteMethodCall(
+		_pDBus->initializeRemoteMethodCall(
 			_systemBus,
-			GLOGIK_DAEMON_DBUS_BUS_CONNECTION_NAME,
-			GLOGIK_DAEMON_CLIENTS_MANAGER_DBUS_OBJECT_PATH,
-			GLOGIK_DAEMON_CLIENTS_MANAGER_DBUS_INTERFACE,
-			remoteMethod.c_str()
+			LIBShared::GLOGIK_DAEMON_DBUS_BUS_CONNECTION_NAME,
+			LIBShared::GLOGIK_DAEMON_CLIENTS_MANAGER_DBUS_OBJECT_PATH,
+			LIBShared::GLOGIK_DAEMON_CLIENTS_MANAGER_DBUS_INTERFACE,
+			remoteMethod
 		);
-		DBus.appendStringToRemoteMethodCall(_CURRENT_SESSION_DBUS_OBJECT_PATH);
-		DBus.sendRemoteMethodCall();
+		_pDBus->appendStringToRemoteMethodCall(_CURRENT_SESSION_DBUS_OBJECT_PATH);
+		_pDBus->sendRemoteMethodCall();
 
 		/* -- */
 
 		try
 		{
-			DBus.waitForRemoteMethodCallReply(); /* (1) */
+			_pDBus->waitForRemoteMethodCallReply(); /* (1) */
 
-			const bool ret = DBus.getNextBooleanArgument(); /* (2) */
+			const bool ret = _pDBus->getNextBooleanArgument(); /* (2) */
 			/* nextString - *clientID* or *failure reason* */
-			const std::string nextString = DBus.getNextStringArgument(); /* (3) */
+			const std::string nextString = _pDBus->getNextStringArgument(); /* (3) */
 
 			if( ret )
 			{
@@ -280,7 +339,7 @@ void DBusHandler::registerWithDaemon(void)
 
 				try
 				{
-					_daemonVersion = DBus.getNextStringArgument();
+					_daemonVersion = _pDBus->getNextStringArgument();
 
 					if( _daemonVersion != VERSION )
 					{
@@ -310,7 +369,7 @@ void DBusHandler::registerWithDaemon(void)
 	}
 	catch (const GKDBusMessageWrongBuild & e)
 	{
-		DBus.abandonRemoteMethodCall();
+		_pDBus->abandonRemoteMethodCall();
 		LogRemoteCallFailure
 	}
 
@@ -321,7 +380,7 @@ void DBusHandler::registerWithDaemon(void)
 	}
 }
 
-void DBusHandler::unregisterWithDaemon(void)
+void DBusHandler::unregisterWithDaemon()
 {
 	GK_LOG_FUNC
 
@@ -331,26 +390,26 @@ void DBusHandler::unregisterWithDaemon(void)
 		return;
 	}
 
-	const std::string remoteMethod(GK_DBUS_DAEMON_METHOD_UNREGISTER_CLIENT);
+	const std::string remoteMethod(LIBShared::GK_DBUS_DAEMON_METHOD_UNREGISTER_CLIENT);
 
 	try
 	{
 		/* telling the daemon we're killing ourself */
-		DBus.initializeRemoteMethodCall(
+		_pDBus->initializeRemoteMethodCall(
 			_systemBus,
-			GLOGIK_DAEMON_DBUS_BUS_CONNECTION_NAME,
-			GLOGIK_DAEMON_CLIENTS_MANAGER_DBUS_OBJECT_PATH,
-			GLOGIK_DAEMON_CLIENTS_MANAGER_DBUS_INTERFACE,
-			remoteMethod.c_str()
+			LIBShared::GLOGIK_DAEMON_DBUS_BUS_CONNECTION_NAME,
+			LIBShared::GLOGIK_DAEMON_CLIENTS_MANAGER_DBUS_OBJECT_PATH,
+			LIBShared::GLOGIK_DAEMON_CLIENTS_MANAGER_DBUS_INTERFACE,
+			remoteMethod
 		);
-		DBus.appendStringToRemoteMethodCall(_clientID);
-		DBus.sendRemoteMethodCall();
+		_pDBus->appendStringToRemoteMethodCall(_clientID);
+		_pDBus->sendRemoteMethodCall();
 
 		try
 		{
-			DBus.waitForRemoteMethodCallReply();
+			_pDBus->waitForRemoteMethodCallReply();
 
-			const bool ret = DBus.getNextBooleanArgument();
+			const bool ret = _pDBus->getNextBooleanArgument();
 			if( ret )
 			{
 				_registerStatus = false;
@@ -370,7 +429,7 @@ void DBusHandler::unregisterWithDaemon(void)
 	}
 	catch (const GKDBusMessageWrongBuild & e)
 	{
-		DBus.abandonRemoteMethodCall();
+		_pDBus->abandonRemoteMethodCall();
 		LogRemoteCallFailure
 	}
 }
@@ -385,27 +444,27 @@ void DBusHandler::getDaemonDependenciesMap(GKDepsMap_type* const dependencies)
 		return;
 	}
 
-	const std::string remoteMethod(GK_DBUS_DAEMON_METHOD_GET_DAEMON_DEPENDENCIES_MAP);
+	const std::string remoteMethod(LIBShared::GK_DBUS_DAEMON_METHOD_GET_DAEMON_DEPENDENCIES_MAP);
 
 	try
 	{
-		DBus.initializeRemoteMethodCall(
+		_pDBus->initializeRemoteMethodCall(
 			_systemBus,
-			GLOGIK_DAEMON_DBUS_BUS_CONNECTION_NAME,
-			GLOGIK_DAEMON_CLIENTS_MANAGER_DBUS_OBJECT_PATH,
-			GLOGIK_DAEMON_CLIENTS_MANAGER_DBUS_INTERFACE,
-			remoteMethod.c_str()
+			LIBShared::GLOGIK_DAEMON_DBUS_BUS_CONNECTION_NAME,
+			LIBShared::GLOGIK_DAEMON_CLIENTS_MANAGER_DBUS_OBJECT_PATH,
+			LIBShared::GLOGIK_DAEMON_CLIENTS_MANAGER_DBUS_INTERFACE,
+			remoteMethod
 		);
-		DBus.appendStringToRemoteMethodCall(_clientID);
-		DBus.sendRemoteMethodCall();
+		_pDBus->appendStringToRemoteMethodCall(_clientID);
+		_pDBus->sendRemoteMethodCall();
 
 		try
 		{
-			DBus.waitForRemoteMethodCallReply();
+			_pDBus->waitForRemoteMethodCallReply();
 
-			GKDepsMap_type daemonDeps = DBus.getNextGKDepsMapArgument();
+			GKDepsMap_type daemonDeps = _pDBus->getNextGKDepsMapArgument();
 			dependencies->insert(daemonDeps.begin(), daemonDeps.end());
-			// /* debug */ printVersionDeps("daemon / service dependencies", (*dependencies));
+			// /* debug */ LIBShared::printVersionDeps("daemon / service dependencies", (*dependencies));
 			return;
 		}
 		catch (const GLogiKExcept & e)
@@ -415,7 +474,7 @@ void DBusHandler::getDaemonDependenciesMap(GKDepsMap_type* const dependencies)
 	}
 	catch (const GKDBusMessageWrongBuild & e)
 	{
-		DBus.abandonRemoteMethodCall();
+		_pDBus->abandonRemoteMethodCall();
 		LogRemoteCallFailure
 	}
 
@@ -423,7 +482,7 @@ void DBusHandler::getDaemonDependenciesMap(GKDepsMap_type* const dependencies)
 	throw GLogiKExcept("unable to get daemon dependencies map");
 }
 
-void DBusHandler::setCurrentSessionObjectPath(pid_t pid)
+void DBusHandler::setCurrentSessionObjectPath(const pid_t pid)
 {
 	GK_LOG_FUNC
 
@@ -434,20 +493,20 @@ void DBusHandler::setCurrentSessionObjectPath(pid_t pid)
 		try
 		{
 			/* getting logind current session */
-			DBus.initializeRemoteMethodCall(
+			_pDBus->initializeRemoteMethodCall(
 				_systemBus,
-				LOGIND_DBUS_BUS_CONNECTION_NAME,
-				LOGIND_MANAGER_DBUS_OBJECT_PATH,
-				LOGIND_MANAGER_DBUS_INTERFACE,
+				LIBShared::LOGIND_DBUS_BUS_CONNECTION_NAME,
+				LIBShared::LOGIND_MANAGER_DBUS_OBJECT_PATH,
+				LIBShared::LOGIND_MANAGER_DBUS_INTERFACE,
 				"GetSessionByPID"
 			);
-			DBus.appendUInt32ToRemoteMethodCall(pid);
-			DBus.sendRemoteMethodCall();
+			_pDBus->appendUInt32ToRemoteMethodCall(static_cast<std::uint32_t>(pid));
+			_pDBus->sendRemoteMethodCall();
 
 			try
 			{
-				DBus.waitForRemoteMethodCallReply();
-				_CURRENT_SESSION_DBUS_OBJECT_PATH = DBus.getNextStringArgument();
+				_pDBus->waitForRemoteMethodCallReply();
+				_CURRENT_SESSION_DBUS_OBJECT_PATH = _pDBus->getNextStringArgument();
 
 				GKLog2(trace, "GetSessionByPID : ", _CURRENT_SESSION_DBUS_OBJECT_PATH)
 
@@ -464,7 +523,7 @@ void DBusHandler::setCurrentSessionObjectPath(pid_t pid)
 		}
 		catch (const GKDBusMessageWrongBuild & e)
 		{
-			DBus.abandonRemoteMethodCall();
+			_pDBus->abandonRemoteMethodCall();
 			LogRemoteCallFailure
 		}
 	}
@@ -477,7 +536,7 @@ void DBusHandler::setCurrentSessionObjectPath(pid_t pid)
 	throw GLogiKExcept("unable to contact a session manager");
 }
 
-void DBusHandler::updateSessionState(void)
+void DBusHandler::updateSessionState()
 {
 	GK_LOG_FUNC
 
@@ -496,7 +555,7 @@ void DBusHandler::updateSessionState(void)
  *  - online
  *  - closing
  */
-const std::string DBusHandler::getCurrentSessionState(void)
+std::string DBusHandler::getCurrentSessionState()
 {
 	GK_LOG_FUNC
 
@@ -508,21 +567,21 @@ const std::string DBusHandler::getCurrentSessionState(void)
 			remoteMethod = "Get";
 			try
 			{
-				DBus.initializeRemoteMethodCall(
+				_pDBus->initializeRemoteMethodCall(
 					_systemBus,
-					LOGIND_DBUS_BUS_CONNECTION_NAME,
+					LIBShared::LOGIND_DBUS_BUS_CONNECTION_NAME,
 					_CURRENT_SESSION_DBUS_OBJECT_PATH.c_str(),
-					FREEDESKTOP_DBUS_PROPERTIES_STANDARD_INTERFACE,
-					remoteMethod.c_str()
+					LIBShared::FREEDESKTOP_DBUS_PROPERTIES_STANDARD_INTERFACE,
+					remoteMethod
 				);
-				DBus.appendStringToRemoteMethodCall(LOGIND_SESSION_DBUS_INTERFACE);
-				DBus.appendStringToRemoteMethodCall("State");
-				DBus.sendRemoteMethodCall();
+				_pDBus->appendStringToRemoteMethodCall(LIBShared::LOGIND_SESSION_DBUS_INTERFACE);
+				_pDBus->appendStringToRemoteMethodCall("State");
+				_pDBus->sendRemoteMethodCall();
 
 				try
 				{
-					DBus.waitForRemoteMethodCallReply();
-					return DBus.getNextStringArgument();
+					_pDBus->waitForRemoteMethodCallReply();
+					return _pDBus->getNextStringArgument();
 				}
 				catch (const GLogiKExcept & e)
 				{
@@ -531,7 +590,7 @@ const std::string DBusHandler::getCurrentSessionState(void)
 			}
 			catch (const GKDBusMessageWrongBuild & e)
 			{
-				DBus.abandonRemoteMethodCall();
+				_pDBus->abandonRemoteMethodCall();
 				LogRemoteCallFailure
 			}
 			break;
@@ -543,7 +602,7 @@ const std::string DBusHandler::getCurrentSessionState(void)
 	throw GLogiKExcept("unable to get session state");
 }
 
-void DBusHandler::reportChangedState(void) noexcept
+void DBusHandler::reportChangedState() noexcept
 {
 	GK_LOG_FUNC
 
@@ -553,25 +612,25 @@ void DBusHandler::reportChangedState(void) noexcept
 		return;
 	}
 
-	const std::string remoteMethod(GK_DBUS_DAEMON_METHOD_UPDATE_CLIENT_STATE);
+	const std::string remoteMethod(LIBShared::GK_DBUS_DAEMON_METHOD_UPDATE_CLIENT_STATE);
 
 	try
 	{
-		DBus.initializeRemoteMethodCall(
+		_pDBus->initializeRemoteMethodCall(
 			_systemBus,
-			GLOGIK_DAEMON_DBUS_BUS_CONNECTION_NAME,
-			GLOGIK_DAEMON_CLIENTS_MANAGER_DBUS_OBJECT_PATH,
-			GLOGIK_DAEMON_CLIENTS_MANAGER_DBUS_INTERFACE,
-			remoteMethod.c_str()
+			LIBShared::GLOGIK_DAEMON_DBUS_BUS_CONNECTION_NAME,
+			LIBShared::GLOGIK_DAEMON_CLIENTS_MANAGER_DBUS_OBJECT_PATH,
+			LIBShared::GLOGIK_DAEMON_CLIENTS_MANAGER_DBUS_INTERFACE,
+			remoteMethod
 		);
-		DBus.appendStringToRemoteMethodCall(_clientID);
-		DBus.appendStringToRemoteMethodCall(_sessionState);
-		DBus.sendRemoteMethodCall();
+		_pDBus->appendStringToRemoteMethodCall(_clientID);
+		_pDBus->appendStringToRemoteMethodCall(_sessionState);
+		_pDBus->sendRemoteMethodCall();
 
 		try
 		{
-			DBus.waitForRemoteMethodCallReply();
-			const bool ret( DBus.getNextBooleanArgument() );
+			_pDBus->waitForRemoteMethodCallReply();
+			const bool ret( _pDBus->getNextBooleanArgument() );
 			if( ! ret )
 			{
 				LOG(error) << "failed to report changed state : false";
@@ -589,12 +648,12 @@ void DBusHandler::reportChangedState(void) noexcept
 	}
 	catch (const GKDBusMessageWrongBuild & e)
 	{
-		DBus.abandonRemoteMethodCall();
+		_pDBus->abandonRemoteMethodCall();
 		LogRemoteCallFailure
 	}
 }
 
-void DBusHandler::initializeDevices(void)
+void DBusHandler::initializeDevices()
 {
 	GK_LOG_FUNC
 
@@ -609,26 +668,26 @@ void DBusHandler::initializeDevices(void)
 	std::string device;
 	std::vector<std::string> devicesID;
 
-	std::string remoteMethod(GK_DBUS_DAEMON_METHOD_GET_STARTED_DEVICES);
+	std::string remoteMethod(LIBShared::GK_DBUS_DAEMON_METHOD_GET_STARTED_DEVICES);
 
 	/* started devices */
 	try
 	{
-		DBus.initializeRemoteMethodCall(
+		_pDBus->initializeRemoteMethodCall(
 			_systemBus,
-			GLOGIK_DAEMON_DBUS_BUS_CONNECTION_NAME,
-			GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_OBJECT_PATH,
-			GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_INTERFACE,
-			remoteMethod.c_str()
+			LIBShared::GLOGIK_DAEMON_DBUS_BUS_CONNECTION_NAME,
+			LIBShared::GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_OBJECT_PATH,
+			LIBShared::GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_INTERFACE,
+			remoteMethod
 		);
-		DBus.appendStringToRemoteMethodCall(_clientID);
-		DBus.sendRemoteMethodCall();
+		_pDBus->appendStringToRemoteMethodCall(_clientID);
+		_pDBus->sendRemoteMethodCall();
 
 		try
 		{
-			DBus.waitForRemoteMethodCallReply();
+			_pDBus->waitForRemoteMethodCallReply();
 
-			devicesID = DBus.getNextStringArray();
+			devicesID = _pDBus->getNextStringArray();
 			this->devicesStarted(devicesID);
 		}
 		catch (const GLogiKExcept & e)
@@ -638,32 +697,32 @@ void DBusHandler::initializeDevices(void)
 	}
 	catch (const GKDBusMessageWrongBuild & e)
 	{
-		DBus.abandonRemoteMethodCall();
+		_pDBus->abandonRemoteMethodCall();
 		LogRemoteCallFailure
 	}
 
 	devicesID.clear();
 
-	remoteMethod = GK_DBUS_DAEMON_METHOD_SET_CLIENT_READY;
+	remoteMethod = LIBShared::GK_DBUS_DAEMON_METHOD_SET_CLIENT_READY;
 
 	/* saying the daemon that we are ready */
 	try
 	{
-		DBus.initializeRemoteMethodCall(
+		_pDBus->initializeRemoteMethodCall(
 			_systemBus,
-			GLOGIK_DAEMON_DBUS_BUS_CONNECTION_NAME,
-			GLOGIK_DAEMON_CLIENTS_MANAGER_DBUS_OBJECT_PATH,
-			GLOGIK_DAEMON_CLIENTS_MANAGER_DBUS_INTERFACE,
-			remoteMethod.c_str()
+			LIBShared::GLOGIK_DAEMON_DBUS_BUS_CONNECTION_NAME,
+			LIBShared::GLOGIK_DAEMON_CLIENTS_MANAGER_DBUS_OBJECT_PATH,
+			LIBShared::GLOGIK_DAEMON_CLIENTS_MANAGER_DBUS_INTERFACE,
+			remoteMethod
 		);
-		DBus.appendStringToRemoteMethodCall(_clientID);
-		DBus.sendRemoteMethodCall();
+		_pDBus->appendStringToRemoteMethodCall(_clientID);
+		_pDBus->sendRemoteMethodCall();
 
 		try
 		{
-			DBus.waitForRemoteMethodCallReply();
+			_pDBus->waitForRemoteMethodCallReply();
 
-			const bool ret = DBus.getNextBooleanArgument();
+			const bool ret = _pDBus->getNextBooleanArgument();
 			if( ! ret )
 			{
 				LOG(warning) << "failed to enable ready state : false";
@@ -680,30 +739,30 @@ void DBusHandler::initializeDevices(void)
 	}
 	catch (const GKDBusMessageWrongBuild & e)
 	{
-		DBus.abandonRemoteMethodCall();
+		_pDBus->abandonRemoteMethodCall();
 		LogRemoteCallFailure
 	}
 
-	remoteMethod = GK_DBUS_DAEMON_METHOD_GET_STOPPED_DEVICES;
+	remoteMethod = LIBShared::GK_DBUS_DAEMON_METHOD_GET_STOPPED_DEVICES;
 
 	/* stopped devices */
 	try
 	{
-		DBus.initializeRemoteMethodCall(
+		_pDBus->initializeRemoteMethodCall(
 			_systemBus,
-			GLOGIK_DAEMON_DBUS_BUS_CONNECTION_NAME,
-			GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_OBJECT_PATH,
-			GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_INTERFACE,
-			remoteMethod.c_str()
+			LIBShared::GLOGIK_DAEMON_DBUS_BUS_CONNECTION_NAME,
+			LIBShared::GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_OBJECT_PATH,
+			LIBShared::GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_INTERFACE,
+			remoteMethod
 		);
-		DBus.appendStringToRemoteMethodCall(_clientID);
-		DBus.sendRemoteMethodCall();
+		_pDBus->appendStringToRemoteMethodCall(_clientID);
+		_pDBus->sendRemoteMethodCall();
 
 		try
 		{
-			DBus.waitForRemoteMethodCallReply();
+			_pDBus->waitForRemoteMethodCallReply();
 
-			devicesID = DBus.getNextStringArray();
+			devicesID = _pDBus->getNextStringArray();
 			this->devicesStopped(devicesID);
 		}
 		catch (const GLogiKExcept & e)
@@ -713,14 +772,16 @@ void DBusHandler::initializeDevices(void)
 	}
 	catch (const GKDBusMessageWrongBuild & e)
 	{
-		DBus.abandonRemoteMethodCall();
+		_pDBus->abandonRemoteMethodCall();
 		LogRemoteCallFailure
 	}
 }
 
-void DBusHandler::sendServiceStartRequest(void)
+void DBusHandler::sendServiceStartRequest() const
 {
 	GK_LOG_FUNC
+
+	DBusHandler::WantToRestart = false;
 
 	try
 	{
@@ -730,48 +791,48 @@ void DBusHandler::sendServiceStartRequest(void)
 		 * before starting a new service process, to make sure that the
 		 * GLOGIK_DESKTOP_SERVICE_DBUS_BUS_CONNECTION_NAME is not already used
 		 */
-		DBus.initializeBroadcastSignal(
+		_pDBus->initializeBroadcastSignal(
 			_sessionBus,
-			GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_OBJECT_PATH,
-			GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_INTERFACE,
-			GK_DBUS_LAUNCHER_SIGNAL_SERVICE_START_REQUEST
+			LIBShared::GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_OBJECT_PATH,
+			LIBShared::GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_INTERFACE,
+			LIBShared::GK_DBUS_LAUNCHER_SIGNAL_SERVICE_START_REQUEST
 		);
-		DBus.appendUInt16ToBroadcastSignal(300);
-		DBus.sendBroadcastSignal();
+		_pDBus->appendUInt16ToBroadcastSignal(300);
+		_pDBus->sendBroadcastSignal();
 
-		LOG(info) << "sent signal: " << GK_DBUS_LAUNCHER_SIGNAL_SERVICE_START_REQUEST;
+		LOG(info) << "sent signal: " << LIBShared::GK_DBUS_LAUNCHER_SIGNAL_SERVICE_START_REQUEST;
 	}
 	catch (const GKDBusMessageWrongBuild & e)
 	{
-		DBus.abandonBroadcastSignal();
+		_pDBus->abandonBroadcastSignal();
 		LOG(error)	<< "failed to send signal: "
-					<< GK_DBUS_LAUNCHER_SIGNAL_SERVICE_START_REQUEST
+					<< LIBShared::GK_DBUS_LAUNCHER_SIGNAL_SERVICE_START_REQUEST
 					<< " - " << e.what();
 	}
 }
 
-void DBusHandler::sendDevicesUpdatedSignal(void)
+void DBusHandler::sendDevicesUpdatedSignal()
 {
 	GK_LOG_FUNC
 
 	try
 	{
 		/* send DevicesUpdated signal to GUI applications */
-		DBus.initializeBroadcastSignal(
+		_pDBus->initializeBroadcastSignal(
 			_sessionBus,
-			GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_OBJECT_PATH,
-			GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_INTERFACE,
-			GK_DBUS_GUI_SIGNAL_DEVICES_UPDATED
+			LIBShared::GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_OBJECT_PATH,
+			LIBShared::GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_INTERFACE,
+			LIBShared::GK_DBUS_GUI_SIGNAL_DEVICES_UPDATED
 		);
-		DBus.sendBroadcastSignal();
+		_pDBus->sendBroadcastSignal();
 
-		LOG(info) << "sent signal: " << GK_DBUS_GUI_SIGNAL_DEVICES_UPDATED;
+		LOG(info) << "sent signal: " << LIBShared::GK_DBUS_GUI_SIGNAL_DEVICES_UPDATED;
 	}
 	catch (const GKDBusMessageWrongBuild & e)
 	{
-		DBus.abandonBroadcastSignal();
+		_pDBus->abandonBroadcastSignal();
 		LOG(error)	<< "failed to send signal: "
-					<< GK_DBUS_GUI_SIGNAL_DEVICES_UPDATED
+					<< LIBShared::GK_DBUS_GUI_SIGNAL_DEVICES_UPDATED
 					<< " - " << e.what();
 	}
 }
@@ -787,21 +848,25 @@ void DBusHandler::sendDevicesUpdatedSignal(void)
  *
  */
 
-void DBusHandler::initializeGKDBusSignals(void)
+void DBusHandler::initializeGKDBusSignals()
 {
 	/* update session state when PropertyChanged signal receipted */
 	switch(_sessionFramework)
 	{
 		/* logind */
 		case SessionFramework::FW_LOGIND:
-			DBus.NSGKDBus::Callback<SIGv2v>::receiveSignal(
+			_pDBus->GKDBUS::Events::Callback<SIGv2v>::receiveSignal(
 				_systemBus,
-				LOGIND_DBUS_BUS_CONNECTION_NAME,
+				LIBShared::LOGIND_DBUS_BUS_CONNECTION_NAME,
 				_CURRENT_SESSION_DBUS_OBJECT_PATH.c_str(),
-				FREEDESKTOP_DBUS_PROPERTIES_STANDARD_INTERFACE,
+				LIBShared::FREEDESKTOP_DBUS_PROPERTIES_STANDARD_INTERFACE,
 				"PropertiesChanged",
 				{},
-				std::bind(&DBusHandler::updateSessionState, this)
+				// lambda
+				[this]() -> void
+				{
+					this->updateSessionState();
+				}
 			);
 			break;
 		default:
@@ -818,181 +883,240 @@ void DBusHandler::initializeGKDBusSignals(void)
 	/* -- -- -- -- -- -- -- -- -- -- */
 	/*  DevicesManager D-Bus object  */
 	/* -- -- -- -- -- -- -- -- -- -- */
-	DBus.NSGKDBus::Callback<SIGas2v>::receiveSignal(
+	_pDBus->GKDBUS::Events::Callback<SIGas2v>::receiveSignal(
 		_systemBus,
-		GLOGIK_DAEMON_DBUS_BUS_CONNECTION_NAME,
-		GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_OBJECT_PATH,
-		GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_INTERFACE,
-		GK_DBUS_SERVICE_SIGNAL_DEVICES_STARTED,
+		LIBShared::GLOGIK_DAEMON_DBUS_BUS_CONNECTION_NAME,
+		LIBShared::GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_OBJECT_PATH,
+		LIBShared::GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_INTERFACE,
+		LIBShared::GK_DBUS_SERVICE_SIGNAL_DEVICES_STARTED,
 		{	{"as", "", "in", "array of started devices ID strings"} },
-		std::bind(&DBusHandler::devicesStarted, this, std::placeholders::_1)
+		// lambda
+		[this](const std::vector<std::string> & devicesID)
+			-> void
+		{
+			this->devicesStarted(devicesID);
+		}
 	);
 
-	DBus.NSGKDBus::Callback<SIGas2v>::receiveSignal(
+	_pDBus->GKDBUS::Events::Callback<SIGas2v>::receiveSignal(
 		_systemBus,
-		GLOGIK_DAEMON_DBUS_BUS_CONNECTION_NAME,
-		GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_OBJECT_PATH,
-		GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_INTERFACE,
-		GK_DBUS_SERVICE_SIGNAL_DEVICES_STOPPED,
+		LIBShared::GLOGIK_DAEMON_DBUS_BUS_CONNECTION_NAME,
+		LIBShared::GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_OBJECT_PATH,
+		LIBShared::GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_INTERFACE,
+		LIBShared::GK_DBUS_SERVICE_SIGNAL_DEVICES_STOPPED,
 		{	{"as", "", "in", "array of stopped devices ID strings"} },
-		std::bind(&DBusHandler::devicesStopped, this, std::placeholders::_1)
+		// lambda
+		[this](const std::vector<std::string> & devicesID)
+			-> void
+		{
+			this->devicesStopped(devicesID);
+		}
 	);
 
-	DBus.NSGKDBus::Callback<SIGas2v>::receiveSignal(
+	_pDBus->GKDBUS::Events::Callback<SIGas2v>::receiveSignal(
 		_systemBus,
-		GLOGIK_DAEMON_DBUS_BUS_CONNECTION_NAME,
-		GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_OBJECT_PATH,
-		GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_INTERFACE,
-		GK_DBUS_SERVICE_SIGNAL_DEVICES_UNPLUGGED,
+		LIBShared::GLOGIK_DAEMON_DBUS_BUS_CONNECTION_NAME,
+		LIBShared::GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_OBJECT_PATH,
+		LIBShared::GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_INTERFACE,
+		LIBShared::GK_DBUS_SERVICE_SIGNAL_DEVICES_UNPLUGGED,
 		{	{"as", "", "in", "array of unplugged devices ID strings"} },
-		std::bind(&DBusHandler::devicesUnplugged, this, std::placeholders::_1)
+		// lambda
+		[this](const std::vector<std::string> & devicesID)
+			-> void
+		{
+			this->devicesUnplugged(devicesID);
+		}
 	);
 
-	DBus.NSGKDBus::Callback<SIGsm2v>::receiveSignal(
+	_pDBus->GKDBUS::Events::Callback<SIGsm2v>::receiveSignal(
 		_systemBus,
-		GLOGIK_DAEMON_DBUS_BUS_CONNECTION_NAME,
-		GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_OBJECT_PATH,
-		GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_INTERFACE,
-		GK_DBUS_SERVICE_SIGNAL_DEVICE_MBANK_SWITCH,
+		LIBShared::GLOGIK_DAEMON_DBUS_BUS_CONNECTION_NAME,
+		LIBShared::GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_OBJECT_PATH,
+		LIBShared::GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_INTERFACE,
+		LIBShared::GK_DBUS_SERVICE_SIGNAL_DEVICE_MBANK_SWITCH,
 		{	{"s", "device_id", "in", "device ID"},
 			{"y", "macro_bankID", "in", "macro bankID"}
 		},
-		std::bind(&DBusHandler::deviceMBankSwitch, this,
-			std::placeholders::_1, std::placeholders::_2
-		)
+		// lambda
+		[this](
+			const std::string & devID,
+			const MKeysID bankID
+		) -> void
+		{
+			this->deviceMBankSwitch(devID, bankID);
+		}
 	);
 
-	DBus.NSGKDBus::Callback<SIGsGM2v>::receiveSignal(
+	_pDBus->GKDBUS::Events::Callback<SIGsGM2v>::receiveSignal(
 		_systemBus,
-		GLOGIK_DAEMON_DBUS_BUS_CONNECTION_NAME,
-		GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_OBJECT_PATH,
-		GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_INTERFACE,
-		GK_DBUS_SERVICE_SIGNAL_DEVICE_MACRO_RECORDED,
+		LIBShared::GLOGIK_DAEMON_DBUS_BUS_CONNECTION_NAME,
+		LIBShared::GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_OBJECT_PATH,
+		LIBShared::GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_INTERFACE,
+		LIBShared::GK_DBUS_SERVICE_SIGNAL_DEVICE_MACRO_RECORDED,
 		{	{"s", "device_id", "in", "device ID"},
 			{"y", "macro_keyID", "in", "macro key ID"},
 			{"a(yyq)", "macro_array", "in", "macro array"}
 		},
-		std::bind(&DBusHandler::deviceMacroRecorded, this,
-			std::placeholders::_1, std::placeholders::_2, std::placeholders::_3
-		)
+		// lambda
+		[this](
+			const std::string & devID,
+			const GKeysID keyID,
+			const macro_type & macro
+		) -> void
+		{
+			this->deviceMacroRecorded(devID, keyID, macro);
+		}
 	);
 
-	DBus.NSGKDBus::Callback<SIGsG2v>::receiveSignal(
+	_pDBus->GKDBUS::Events::Callback<SIGsG2v>::receiveSignal(
 		_systemBus,
-		GLOGIK_DAEMON_DBUS_BUS_CONNECTION_NAME,
-		GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_OBJECT_PATH,
-		GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_INTERFACE,
-		GK_DBUS_SERVICE_SIGNAL_DEVICE_MACRO_CLEARED,
+		LIBShared::GLOGIK_DAEMON_DBUS_BUS_CONNECTION_NAME,
+		LIBShared::GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_OBJECT_PATH,
+		LIBShared::GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_INTERFACE,
+		LIBShared::GK_DBUS_SERVICE_SIGNAL_DEVICE_MACRO_CLEARED,
 		{	{"s", "device_id", "in", "device ID"},
 			{"y", "macro_keyID", "in", "macro key ID"}
 		},
-		std::bind(&DBusHandler::deviceMacroCleared, this,
-			std::placeholders::_1, std::placeholders::_2
-		)
+		// lambda
+		[this](
+			const std::string & devID,
+			const GKeysID keyID
+		) -> void
+		{
+			this->deviceMacroCleared(devID, keyID);
+		}
 	);
 
-	DBus.NSGKDBus::Callback<SIGsG2v>::receiveSignal(
+	_pDBus->GKDBUS::Events::Callback<SIGsG2v>::receiveSignal(
 		_systemBus,
-		GLOGIK_DAEMON_DBUS_BUS_CONNECTION_NAME,
-		GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_OBJECT_PATH,
-		GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_INTERFACE,
-		GK_DBUS_SERVICE_SIGNAL_DEVICE_GKEY_EVENT,
+		LIBShared::GLOGIK_DAEMON_DBUS_BUS_CONNECTION_NAME,
+		LIBShared::GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_OBJECT_PATH,
+		LIBShared::GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_INTERFACE,
+		LIBShared::GK_DBUS_SERVICE_SIGNAL_DEVICE_GKEY_EVENT,
 		{	{"s", "device_id", "in", "device ID"},
 			{"y", "macro_keyID", "in", "macro key ID"}
 		},
-		std::bind(&DBusHandler::deviceGKeyEvent, this,
-			std::placeholders::_1, std::placeholders::_2
-		)
+		// lambda
+		[this](
+			const std::string & devID,
+			const GKeysID keyID
+		) -> void
+		{
+			this->deviceGKeyEvent(devID, keyID);
+		}
 	);
 
-	DBus.NSGKDBus::Callback<SIGss2v>::receiveSignal(
+	_pDBus->GKDBUS::Events::Callback<SIGss2v>::receiveSignal(
 		_systemBus,
-		GLOGIK_DAEMON_DBUS_BUS_CONNECTION_NAME,
-		GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_OBJECT_PATH,
-		GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_INTERFACE,
-		GK_DBUS_SERVICE_SIGNAL_DEVICE_MEDIA_EVENT,
+		LIBShared::GLOGIK_DAEMON_DBUS_BUS_CONNECTION_NAME,
+		LIBShared::GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_OBJECT_PATH,
+		LIBShared::GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_INTERFACE,
+		LIBShared::GK_DBUS_SERVICE_SIGNAL_DEVICE_MEDIA_EVENT,
 		{	{"s", "device_id", "in", "device ID"},
 			{"s", "media_key_event", "in", "media key event"}
 		},
-		std::bind(&DBusHandler::deviceMediaEvent, this,
-			std::placeholders::_1, std::placeholders::_2
-		)
+		// lambda
+		[this](
+			const std::string & devID,
+			const std::string & mediaKeyEvent
+		) -> void
+		{
+			this->deviceMediaEvent(devID, mediaKeyEvent);
+		}
 	);
 
 	/* -- -- -- -- -- -- -- -- -- -- */
 	/*  ClientsManager D-Bus object  */
 	/* -- -- -- -- -- -- -- -- -- -- */
-	DBus.NSGKDBus::Callback<SIGv2v>::receiveSignal(
+	_pDBus->GKDBUS::Events::Callback<SIGv2v>::receiveSignal(
 		_systemBus,
-		GLOGIK_DAEMON_DBUS_BUS_CONNECTION_NAME,
-		GLOGIK_DAEMON_CLIENTS_MANAGER_DBUS_OBJECT_PATH,
-		GLOGIK_DAEMON_CLIENTS_MANAGER_DBUS_INTERFACE,
-		GK_DBUS_SERVICE_SIGNAL_DEAMON_IS_STOPPING,
+		LIBShared::GLOGIK_DAEMON_DBUS_BUS_CONNECTION_NAME,
+		LIBShared::GLOGIK_DAEMON_CLIENTS_MANAGER_DBUS_OBJECT_PATH,
+		LIBShared::GLOGIK_DAEMON_CLIENTS_MANAGER_DBUS_INTERFACE,
+		LIBShared::GK_DBUS_SERVICE_SIGNAL_DEAMON_IS_STOPPING,
 		{},
-		std::bind(&DBusHandler::daemonIsStopping, this)
+		// lambda
+		[this]() -> void
+		{
+			this->daemonIsStopping();
+		}
 	);
 
-	DBus.NSGKDBus::Callback<SIGv2v>::receiveSignal(
+	_pDBus->GKDBUS::Events::Callback<SIGv2v>::receiveSignal(
 		_systemBus,
-		GLOGIK_DAEMON_DBUS_BUS_CONNECTION_NAME,
-		GLOGIK_DAEMON_CLIENTS_MANAGER_DBUS_OBJECT_PATH,
-		GLOGIK_DAEMON_CLIENTS_MANAGER_DBUS_INTERFACE,
-		GK_DBUS_SERVICE_SIGNAL_DEAMON_IS_STARTING,
+		LIBShared::GLOGIK_DAEMON_DBUS_BUS_CONNECTION_NAME,
+		LIBShared::GLOGIK_DAEMON_CLIENTS_MANAGER_DBUS_OBJECT_PATH,
+		LIBShared::GLOGIK_DAEMON_CLIENTS_MANAGER_DBUS_INTERFACE,
+		LIBShared::GK_DBUS_SERVICE_SIGNAL_DEAMON_IS_STARTING,
 		{},
-		std::bind(&DBusHandler::daemonIsStarting, this)
+		// lambda
+		[this]() -> void
+		{
+			this->daemonIsStarting();
+		}
 	);
 
-	DBus.NSGKDBus::Callback<SIGv2v>::receiveSignal(
+	_pDBus->GKDBUS::Events::Callback<SIGv2v>::receiveSignal(
 		_systemBus,
-		GLOGIK_DAEMON_DBUS_BUS_CONNECTION_NAME,
-		GLOGIK_DAEMON_CLIENTS_MANAGER_DBUS_OBJECT_PATH,
-		GLOGIK_DAEMON_CLIENTS_MANAGER_DBUS_INTERFACE,
-		GK_DBUS_SERVICE_SIGNAL_REPORT_YOURSELF,
+		LIBShared::GLOGIK_DAEMON_DBUS_BUS_CONNECTION_NAME,
+		LIBShared::GLOGIK_DAEMON_CLIENTS_MANAGER_DBUS_OBJECT_PATH,
+		LIBShared::GLOGIK_DAEMON_CLIENTS_MANAGER_DBUS_INTERFACE,
+		LIBShared::GK_DBUS_SERVICE_SIGNAL_REPORT_YOURSELF,
 		{},
-		std::bind(&DBusHandler::reportChangedState, this)
+		// lambda
+		[this]() -> void
+		{
+			this->reportChangedState();
+		}
 	);
 
 	/* -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- */
 	/*   GUISessionMessageHandler GUI requests D-Bus object  */
 	/* -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- */
-	DBus.NSGKDBus::Callback<SIGss2v>::receiveSignal(
+	_pDBus->GKDBUS::Events::Callback<SIGss2v>::receiveSignal(
 		_sessionBus,
-		GLOGIK_DESKTOP_QT5_DBUS_BUS_CONNECTION_NAME,
-		GLOGIK_DESKTOP_QT5_SESSION_DBUS_OBJECT_PATH,
-		GLOGIK_DESKTOP_QT5_SESSION_DBUS_INTERFACE,
-		GK_DBUS_SERVICE_SIGNAL_DEVICE_STATUS_CHANGE_REQUEST,
+		LIBShared::GLOGIK_DESKTOP_QT_DBUS_BUS_CONNECTION_NAME,
+		LIBShared::GLOGIK_DESKTOP_QT_SESSION_DBUS_OBJECT_PATH,
+		LIBShared::GLOGIK_DESKTOP_QT_SESSION_DBUS_INTERFACE,
+		LIBShared::GK_DBUS_SERVICE_SIGNAL_DEVICE_STATUS_CHANGE_REQUEST,
 		{	{"s", "device_id", "in", "device ID"},
 			{"s", "wanted_status", "in", "wanted status"}	},
-		std::bind(&DBusHandler::deviceStatusChangeRequest, this,
-		std::placeholders::_1, std::placeholders::_2)
+		// lambda
+		[this](
+			const std::string & devID,
+			const std::string & remoteMethod
+		) -> void
+		{
+			this->deviceStatusChangeRequest(devID, remoteMethod);
+		}
 	);
 
-	DBus.declareIntrospectableSignal(
+	_pDBus->declareIntrospectableSignal(
 		_sessionBus,
-		GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_OBJECT_PATH,
-		GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_INTERFACE,
-		GK_DBUS_LAUNCHER_SIGNAL_SERVICE_START_REQUEST,
+		LIBShared::GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_OBJECT_PATH,
+		LIBShared::GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_INTERFACE,
+		LIBShared::GK_DBUS_LAUNCHER_SIGNAL_SERVICE_START_REQUEST,
 		{ {"q", "sleep_ms", "out", "sleeping time in milliseconds before spawning service"} }
 	);
 
-	DBus.declareIntrospectableSignal(
+	_pDBus->declareIntrospectableSignal(
 		_sessionBus,
-		GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_OBJECT_PATH,
-		GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_INTERFACE,
-		GK_DBUS_GUI_SIGNAL_DEVICES_UPDATED,
+		LIBShared::GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_OBJECT_PATH,
+		LIBShared::GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_INTERFACE,
+		LIBShared::GK_DBUS_GUI_SIGNAL_DEVICES_UPDATED,
 		{}
 	);
 
-	DBus.declareIntrospectableSignal(
+	_pDBus->declareIntrospectableSignal(
 		_sessionBus,
-		GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_OBJECT_PATH,
-		GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_INTERFACE,
-		GK_DBUS_GUI_SIGNAL_DEVICE_CONFIGURATION_SAVED,
+		LIBShared::GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_OBJECT_PATH,
+		LIBShared::GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_INTERFACE,
+		LIBShared::GK_DBUS_GUI_SIGNAL_DEVICE_CONFIGURATION_SAVED,
 		{ {"s", "device_id", "out", "device ID"} }
 	);
 }
 
-void DBusHandler::initializeGKDBusMethods(void)
+void DBusHandler::initializeGKDBusMethods()
 {
 	const std::string r_ed("reserved");
 
@@ -1000,45 +1124,75 @@ void DBusHandler::initializeGKDBusMethods(void)
 	/*  SessionMessageHandler D-Bus object */
 	/* -- -- -- -- -- -- -- -- -- -- -- -- */
 
-	DBus.NSGKDBus::Callback<SIGs2as>::exposeMethod(
+	_pDBus->GKDBUS::Events::Callback<SIGs2as>::exposeMethod(
 		_sessionBus,
-		GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_OBJECT_PATH,
-		GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_INTERFACE,
-		GK_DBUS_SERVICE_METHOD_GET_DEVICES_LIST,
+		LIBShared::GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_OBJECT_PATH,
+		LIBShared::GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_INTERFACE,
+		LIBShared::GK_DBUS_SERVICE_METHOD_GET_DEVICES_LIST,
 		{	{"s", r_ed, "in", r_ed},
-			{"as", "array_of_strings", "out", "array of devices ID and configuration files"} },
-		std::bind(&DBusHandler::getDevicesList, this, r_ed) );
+			{"as", "array_of_strings", "out", "array of devices ID and configuration files"}
+		},
+		// lambda
+		[this, r_ed](const std::string & reserved)
+			-> std::vector<std::string>
+		{
+			return this->getDevicesList(r_ed);
+		}
+	);
 
-	DBus.NSGKDBus::Callback<SIGs2as>::exposeMethod(
+	_pDBus->GKDBUS::Events::Callback<SIGs2as>::exposeMethod(
 		_sessionBus,
-		GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_OBJECT_PATH,
-		GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_INTERFACE,
-		GK_DBUS_SERVICE_METHOD_GET_INFORMATIONS,
+		LIBShared::GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_OBJECT_PATH,
+		LIBShared::GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_INTERFACE,
+		LIBShared::GK_DBUS_SERVICE_METHOD_GET_INFORMATIONS,
 		{	{"s", r_ed, "in", r_ed},
-			{"as", "array_of_strings", "out", "array of informations strings"} },
-		std::bind(&DBusHandler::getInformations, this, r_ed) );
+			{"as", "array_of_strings", "out", "array of informations strings"}
+		},
+		// lambda
+		[this, r_ed](const std::string & reserved)
+			-> std::vector<std::string>
+		{
+			return this->getInformations(r_ed);
+		}
+	);
 
-	DBus.NSGKDBus::Callback<SIGss2aP>::exposeMethod(
+	_pDBus->GKDBUS::Events::Callback<SIGss2aP>::exposeMethod(
 		_sessionBus,
-		GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_OBJECT_PATH,
-		GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_INTERFACE,
-		GK_DBUS_DAEMON_METHOD_GET_DEVICE_LCD_PLUGINS_PROPERTIES, /* same method name as in daemon */
+		LIBShared::GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_OBJECT_PATH,
+		LIBShared::GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_INTERFACE,
+		LIBShared::GK_DBUS_DAEMON_METHOD_GET_DEVICE_LCD_PLUGINS_PROPERTIES, /* same method name as in daemon */
 		{	{"s", "device_id", "in", "device ID"},
 			{"s", r_ed, "in", r_ed},
-			{"a(tss)", "get_lcd_plugins_properties_array", "out", "LCDPluginsProperties array"} },
-		std::bind(&DBusHandler::getDeviceLCDPluginsProperties, this, std::placeholders::_1, r_ed) );
+			{"a(tss)", "get_lcd_plugins_properties_array", "out", "LCDPluginsProperties array"}
+		},
+		// lambda
+		[this, r_ed](
+			const std::string & devID,
+			const std::string & reserved
+		) -> const LCDPPArray_type &
+		{
+			return this->getDeviceLCDPluginsProperties(devID, r_ed);
+		}
+	);
 
-	DBus.NSGKDBus::Callback<SIGs2D>::exposeMethod(
+	_pDBus->GKDBUS::Events::Callback<SIGs2D>::exposeMethod(
 		_sessionBus,
-		GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_OBJECT_PATH,
-		GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_INTERFACE,
-		GK_DBUS_SERVICE_METHOD_GET_EXECUTABLES_DEPENDENCIES_MAP,
+		LIBShared::GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_OBJECT_PATH,
+		LIBShared::GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_INTERFACE,
+		LIBShared::GK_DBUS_SERVICE_METHOD_GET_EXECUTABLES_DEPENDENCIES_MAP,
 		{	{"s", r_ed, "in", r_ed},
-			{"a(yta(sss))", "dependencies_map", "out", "array of executable dependencies"} },
-		std::bind(&DBusHandler::getExecutablesDependenciesMap, this, r_ed) );
+			{"a(yta(sss))", "dependencies_map", "out", "array of executable dependencies"}
+		},
+		// lambda
+		[this, r_ed](const std::string & reserved)
+			-> const GKDepsMap_type &
+		{
+			return this->getExecutablesDependenciesMap(r_ed);
+		}
+	);
 }
 
-void DBusHandler::daemonIsStopping(void)
+void DBusHandler::daemonIsStopping()
 {
 	GK_LOG_FUNC
 
@@ -1047,7 +1201,7 @@ void DBusHandler::daemonIsStopping(void)
 	this->prepareToStop();
 }
 
-void DBusHandler::daemonIsStarting(void)
+void DBusHandler::daemonIsStarting()
 {
 	GK_LOG_FUNC
 
@@ -1091,35 +1245,35 @@ void DBusHandler::devicesStarted(const std::vector<std::string> & devicesID)
 		"number of devices : ", devicesID.size()
 	)
 
-	const std::string remoteMethod(GK_DBUS_DAEMON_METHOD_GET_DEVICE_STATUS);
-
-	bool devicesUpdated(false);
+	const std::string remoteMethod(LIBShared::GK_DBUS_DAEMON_METHOD_GET_DEVICE_STATUS);
+	bool devicesUpdated = false;
 
 	for(const auto& devID : devicesID)
 	{
 		try
 		{
-			DBus.initializeRemoteMethodCall(
+			_pDBus->initializeRemoteMethodCall(
 				_systemBus,
-				GLOGIK_DAEMON_DBUS_BUS_CONNECTION_NAME,
-				GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_OBJECT_PATH,
-				GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_INTERFACE,
-				remoteMethod.c_str()
+				LIBShared::GLOGIK_DAEMON_DBUS_BUS_CONNECTION_NAME,
+				LIBShared::GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_OBJECT_PATH,
+				LIBShared::GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_INTERFACE,
+				remoteMethod
 			);
-			DBus.appendStringToRemoteMethodCall(_clientID);
-			DBus.appendStringToRemoteMethodCall(devID);
-			DBus.sendRemoteMethodCall();
+			_pDBus->appendStringToRemoteMethodCall(_clientID);
+			_pDBus->appendStringToRemoteMethodCall(devID);
+			_pDBus->sendRemoteMethodCall();
 
 			try
 			{
-				DBus.waitForRemoteMethodCallReply();
+				_pDBus->waitForRemoteMethodCallReply();
 
-				const std::string deviceStatus( DBus.getNextStringArgument() );
+				const std::string deviceStatus( _pDBus->getNextStringArgument() );
 				if(deviceStatus == "started")
 				{
 					GKLog2(trace, devID, " status from daemon : started")
 					_devices.startDevice(devID);
 					devicesUpdated = true;
+					this->updateSystrayContextMenu();
 				}
 				else
 				{
@@ -1134,16 +1288,13 @@ void DBusHandler::devicesStarted(const std::vector<std::string> & devicesID)
 		}
 		catch (const GKDBusMessageWrongBuild & e)
 		{
-			DBus.abandonRemoteMethodCall();
+			_pDBus->abandonRemoteMethodCall();
 			LogRemoteCallFailure
 		}
 	}
 
 	if(devicesUpdated)
-	{
-		/* send signal to GUI */
-		this->sendDevicesUpdatedSignal();
-	}
+		this->sendDevicesUpdatedSignal(); /* send signal to GUI */
 
 	/*
 	 * force state update, to load active user's parameters
@@ -1164,35 +1315,35 @@ void DBusHandler::devicesStopped(const std::vector<std::string> & devicesID)
 		"number of devices : ", devicesID.size()
 	)
 
-	const std::string remoteMethod(GK_DBUS_DAEMON_METHOD_GET_DEVICE_STATUS);
-
-	bool devicesUpdated(false);
+	const std::string remoteMethod(LIBShared::GK_DBUS_DAEMON_METHOD_GET_DEVICE_STATUS);
+	bool devicesUpdated = false;
 
 	for(const auto& devID : devicesID)
 	{
 		try
 		{
-			DBus.initializeRemoteMethodCall(
+			_pDBus->initializeRemoteMethodCall(
 				_systemBus,
-				GLOGIK_DAEMON_DBUS_BUS_CONNECTION_NAME,
-				GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_OBJECT_PATH,
-				GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_INTERFACE,
-				remoteMethod.c_str()
+				LIBShared::GLOGIK_DAEMON_DBUS_BUS_CONNECTION_NAME,
+				LIBShared::GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_OBJECT_PATH,
+				LIBShared::GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_INTERFACE,
+				remoteMethod
 			);
-			DBus.appendStringToRemoteMethodCall(_clientID);
-			DBus.appendStringToRemoteMethodCall(devID);
-			DBus.sendRemoteMethodCall();
+			_pDBus->appendStringToRemoteMethodCall(_clientID);
+			_pDBus->appendStringToRemoteMethodCall(devID);
+			_pDBus->sendRemoteMethodCall();
 
 			try
 			{
-				DBus.waitForRemoteMethodCallReply();
+				_pDBus->waitForRemoteMethodCallReply();
 
-				const std::string deviceStatus( DBus.getNextStringArgument() );
+				const std::string deviceStatus( _pDBus->getNextStringArgument() );
 				if(deviceStatus == "stopped")
 				{
 					GKLog2(trace, devID, " status from daemon : stopped")
 					_devices.stopDevice(devID);
 					devicesUpdated = true;
+					this->updateSystrayContextMenu();
 				}
 				else
 				{
@@ -1207,16 +1358,13 @@ void DBusHandler::devicesStopped(const std::vector<std::string> & devicesID)
 		}
 		catch (const GKDBusMessageWrongBuild & e)
 		{
-			DBus.abandonRemoteMethodCall();
+			_pDBus->abandonRemoteMethodCall();
 			LogRemoteCallFailure
 		}
 	}
 
 	if(devicesUpdated)
-	{
-		/* send signal to GUI */
-		this->sendDevicesUpdatedSignal();
-	}
+		this->sendDevicesUpdatedSignal(); /* send signal to GUI */
 }
 
 void DBusHandler::devicesUnplugged(const std::vector<std::string> & devicesID)
@@ -1228,35 +1376,35 @@ void DBusHandler::devicesUnplugged(const std::vector<std::string> & devicesID)
 		"number of devices : ", devicesID.size()
 	)
 
-	const std::string remoteMethod(GK_DBUS_DAEMON_METHOD_GET_DEVICE_STATUS);
-
-	bool devicesUpdated(false);
+	const std::string remoteMethod(LIBShared::GK_DBUS_DAEMON_METHOD_GET_DEVICE_STATUS);
+	bool devicesUpdated = false;
 
 	for(const auto& devID : devicesID)
 	{
 		try
 		{
-			DBus.initializeRemoteMethodCall(
+			_pDBus->initializeRemoteMethodCall(
 				_systemBus,
-				GLOGIK_DAEMON_DBUS_BUS_CONNECTION_NAME,
-				GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_OBJECT_PATH,
-				GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_INTERFACE,
-				remoteMethod.c_str()
+				LIBShared::GLOGIK_DAEMON_DBUS_BUS_CONNECTION_NAME,
+				LIBShared::GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_OBJECT_PATH,
+				LIBShared::GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_INTERFACE,
+				remoteMethod
 			);
-			DBus.appendStringToRemoteMethodCall(_clientID);
-			DBus.appendStringToRemoteMethodCall(devID);
-			DBus.sendRemoteMethodCall();
+			_pDBus->appendStringToRemoteMethodCall(_clientID);
+			_pDBus->appendStringToRemoteMethodCall(devID);
+			_pDBus->sendRemoteMethodCall();
 
 			try
 			{
-				DBus.waitForRemoteMethodCallReply();
+				_pDBus->waitForRemoteMethodCallReply();
 
-				const std::string deviceStatus( DBus.getNextStringArgument() );
+				const std::string deviceStatus( _pDBus->getNextStringArgument() );
 				if(deviceStatus == "unplugged")
 				{
 					GKLog2(trace, devID, " status from daemon : unplugged")
 					_devices.unplugDevice(devID);
 					devicesUpdated = true;
+					this->updateSystrayContextMenu();
 				}
 				else
 				{
@@ -1271,16 +1419,13 @@ void DBusHandler::devicesUnplugged(const std::vector<std::string> & devicesID)
 		}
 		catch (const GKDBusMessageWrongBuild & e)
 		{
-			DBus.abandonRemoteMethodCall();
+			_pDBus->abandonRemoteMethodCall();
 			LogRemoteCallFailure
 		}
 	}
 
 	if(devicesUpdated)
-	{
-		/* send signal to GUI */
-		this->sendDevicesUpdatedSignal();
-	}
+		this->sendDevicesUpdatedSignal(); /* send signal to GUI */
 }
 
 void DBusHandler::deviceMBankSwitch(
@@ -1303,7 +1448,7 @@ void DBusHandler::deviceMBankSwitch(
 		return;
 	}
 
-	LOG(info)	<< "received signal: " << GK_DBUS_SERVICE_SIGNAL_DEVICE_MBANK_SWITCH
+	LOG(info)	<< "received signal: " << LIBShared::GK_DBUS_SERVICE_SIGNAL_DEVICE_MBANK_SWITCH
 				<< " - " << bankID;
 
 	try
@@ -1322,6 +1467,8 @@ void DBusHandler::deviceMacroRecorded(
 	const macro_type & macro)
 {
 	GK_LOG_FUNC
+
+	using LIBShared::getGKeyName;
 
 	GKLog3(trace, devID, " received signal for key: ", getGKeyName(keyID))
 
@@ -1357,6 +1504,8 @@ void DBusHandler::deviceMacroCleared(
 	const GKeysID keyID)
 {
 	GK_LOG_FUNC
+
+	using LIBShared::getGKeyName;
 
 	GKLog3(trace, devID, " received signal for key: ", getGKeyName(keyID))
 
@@ -1415,6 +1564,8 @@ void DBusHandler::deviceGKeyEvent(
 {
 	GK_LOG_FUNC
 
+	using LIBShared::getGKeyName;
+
 	GKLog3(trace, devID, " received signal for event: ", getGKeyName(keyID))
 
 	if( ! _registerStatus )
@@ -1442,12 +1593,12 @@ void DBusHandler::deviceGKeyEvent(
 	}
 };
 
-const std::vector<std::string> DBusHandler::getDevicesList(const std::string & reserved)
+std::vector<std::string> DBusHandler::getDevicesList(const std::string & reserved)
 {
 	return _devices.getDevicesList();
 }
 
-const std::vector<std::string> DBusHandler::getInformations(const std::string & reserved)
+std::vector<std::string> DBusHandler::getInformations(const std::string & reserved)
 {
 	std::vector<std::string> ret;
 	ret.push_back(_daemonVersion);
@@ -1485,9 +1636,9 @@ void DBusHandler::deviceStatusChangeRequest(
 	/* request coming from GUI on session bus, but
 	 * methods names are the same as in the daemon
 	 */
-	if(	(remoteMethod !=  GK_DBUS_DAEMON_METHOD_STOP_DEVICE) and
-		(remoteMethod !=  GK_DBUS_DAEMON_METHOD_START_DEVICE) and
-		(remoteMethod !=  GK_DBUS_DAEMON_METHOD_RESTART_DEVICE) )
+	if(	(remoteMethod !=  LIBShared::GK_DBUS_DAEMON_METHOD_STOP_DEVICE) and
+		(remoteMethod !=  LIBShared::GK_DBUS_DAEMON_METHOD_START_DEVICE) and
+		(remoteMethod !=  LIBShared::GK_DBUS_DAEMON_METHOD_RESTART_DEVICE) )
 	{
 		LOG(warning) << devID << " ignoring wrong remote method : " << remoteMethod;
 		return;
@@ -1495,22 +1646,22 @@ void DBusHandler::deviceStatusChangeRequest(
 
 	try
 	{
-		DBus.initializeRemoteMethodCall(
+		_pDBus->initializeRemoteMethodCall(
 			_systemBus,
-			GLOGIK_DAEMON_DBUS_BUS_CONNECTION_NAME,
-			GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_OBJECT_PATH,
-			GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_INTERFACE,
-			remoteMethod.c_str()
+			LIBShared::GLOGIK_DAEMON_DBUS_BUS_CONNECTION_NAME,
+			LIBShared::GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_OBJECT_PATH,
+			LIBShared::GLOGIK_DAEMON_DEVICES_MANAGER_DBUS_INTERFACE,
+			remoteMethod
 		);
-		DBus.appendStringToRemoteMethodCall(_clientID);
-		DBus.appendStringToRemoteMethodCall(devID);
-		DBus.sendRemoteMethodCall();
+		_pDBus->appendStringToRemoteMethodCall(_clientID);
+		_pDBus->appendStringToRemoteMethodCall(devID);
+		_pDBus->sendRemoteMethodCall();
 
 		try
 		{
-			DBus.waitForRemoteMethodCallReply();
+			_pDBus->waitForRemoteMethodCallReply();
 
-			const bool ret = DBus.getNextBooleanArgument();
+			const bool ret = _pDBus->getNextBooleanArgument();
 			if( ! ret )
 			{
 				LOG(error) << devID << " request failure : false";
@@ -1527,7 +1678,7 @@ void DBusHandler::deviceStatusChangeRequest(
 	}
 	catch (const GKDBusMessageWrongBuild & e)
 	{
-		DBus.abandonRemoteMethodCall();
+		_pDBus->abandonRemoteMethodCall();
 		LogRemoteCallFailure
 	}
 }

@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,18 +19,27 @@
  *
  */
 
-#include <string>
+#include "config.h"
 
+#include <new>
+#include <string>
+#include <vector>
+
+#include <QFrame>
+#include <QGroupBox>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QObject>
 #include <QPixmap>
+#include <QPushButton>
 #include <QSizePolicy>
 #include <QString>
 #include <QVBoxLayout>
-#include <QGroupBox>
-#include <QHBoxLayout>
 
 #include "lib/shared/glogik.hpp"
 #include "lib/utils/utils.hpp"
 
+#include "Tab.hpp"
 #include "DaemonAndServiceTab.hpp"
 
 namespace GLogiK
@@ -39,7 +48,7 @@ namespace GLogiK
 using namespace NSGKUtils;
 
 DaemonAndServiceTab::DaemonAndServiceTab(
-	NSGKDBus::GKDBus* pDBus,
+	GKDBus* pDBus,
 	const QString & name
 )	:	Tab(pDBus),
 		_daemonVersionLabel(nullptr),
@@ -54,7 +63,7 @@ DaemonAndServiceTab::~DaemonAndServiceTab()
 {
 }
 
-void DaemonAndServiceTab::buildTab(void)
+void DaemonAndServiceTab::buildTab()
 {
 	GK_LOG_FUNC
 
@@ -128,9 +137,9 @@ void DaemonAndServiceTab::buildTab(void)
 
 			_pDBus->declareIntrospectableSignal(
 				_sessionBus,
-				GLOGIK_DESKTOP_QT5_SESSION_DBUS_OBJECT_PATH,
-				GLOGIK_DESKTOP_QT5_SESSION_DBUS_INTERFACE,
-				GK_DBUS_LAUNCHER_SIGNAL_SERVICE_START_REQUEST,
+				LIBShared::GLOGIK_DESKTOP_QT_SESSION_DBUS_OBJECT_PATH,
+				LIBShared::GLOGIK_DESKTOP_QT_SESSION_DBUS_INTERFACE,
+				LIBShared::GK_DBUS_LAUNCHER_SIGNAL_SERVICE_START_REQUEST,
 				{ {"q", "sleep_ms", "out", "sleeping time in milliseconds before spawning service"} }
 			);
 		}
@@ -144,12 +153,12 @@ void DaemonAndServiceTab::buildTab(void)
 	}
 }
 
-const bool DaemonAndServiceTab::isServiceRegistered(void) const
+bool DaemonAndServiceTab::isServiceRegistered() const
 {
 	return _serviceRegistered;
 }
 
-void DaemonAndServiceTab::updateTab(void)
+void DaemonAndServiceTab::updateTab()
 {
 	GK_LOG_FUNC
 
@@ -167,15 +176,15 @@ void DaemonAndServiceTab::updateTab(void)
 		_pStartButton->setEnabled(false);
 	}
 
-	const std::string remoteMethod(GK_DBUS_SERVICE_METHOD_GET_INFORMATIONS);
+	const std::string remoteMethod(LIBShared::GK_DBUS_SERVICE_METHOD_GET_INFORMATIONS);
 	try
 	{
 		_pDBus->initializeRemoteMethodCall(
 			_sessionBus,
-			GLOGIK_DESKTOP_SERVICE_DBUS_BUS_CONNECTION_NAME,
-			GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_OBJECT_PATH,
-			GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_INTERFACE,
-			remoteMethod.c_str()
+			LIBShared::GLOGIK_DESKTOP_SERVICE_DBUS_BUS_CONNECTION_NAME,
+			LIBShared::GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_OBJECT_PATH,
+			LIBShared::GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_INTERFACE,
+			remoteMethod
 		);
 		_pDBus->appendStringToRemoteMethodCall("reserved");
 
@@ -232,7 +241,7 @@ void DaemonAndServiceTab::updateTab(void)
 	}
 }
 
-void DaemonAndServiceTab::sendServiceStartRequest(void)
+void DaemonAndServiceTab::sendServiceStartRequest()
 {
 	GK_LOG_FUNC
 
@@ -244,9 +253,9 @@ void DaemonAndServiceTab::sendServiceStartRequest(void)
 		/* asking the launcher to spawn the service after sleeping 100 ms */
 		_pDBus->initializeBroadcastSignal(
 			_sessionBus,
-			GLOGIK_DESKTOP_QT5_SESSION_DBUS_OBJECT_PATH,
-			GLOGIK_DESKTOP_QT5_SESSION_DBUS_INTERFACE,
-			GK_DBUS_LAUNCHER_SIGNAL_SERVICE_START_REQUEST
+			LIBShared::GLOGIK_DESKTOP_QT_SESSION_DBUS_OBJECT_PATH,
+			LIBShared::GLOGIK_DESKTOP_QT_SESSION_DBUS_INTERFACE,
+			LIBShared::GK_DBUS_LAUNCHER_SIGNAL_SERVICE_START_REQUEST
 		);
 		_pDBus->appendUInt16ToBroadcastSignal(100);
 		_pDBus->sendBroadcastSignal();

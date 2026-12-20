@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,12 +19,20 @@
  *
  */
 
-#include <sstream>
-#include <iostream>
-#include <thread>
-#include <chrono>
+#include "config.h"
 
 #include <cstring>
+
+#include <chrono>
+#include <sstream>
+#include <string>
+#include <thread>
+
+#include <libevdev/libevdev.h>
+#include <libevdev/libevdev-uinput.h>
+#include <linux/input-event-codes.h>
+
+#include "include/base.hpp"
 
 #include "lib/utils/utils.hpp"
 #include "lib/shared/glogik.hpp"
@@ -36,11 +44,11 @@ namespace GLogiK
 
 using namespace NSGKUtils;
 
-VirtualKeyboard::VirtualKeyboard(void)
+VirtualKeyboard::VirtualKeyboard()
 {
 	GK_LOG_FUNC
 
-	std::string deviceName(GLOGIKS_DESKTOP_SERVICE_NAME);
+	std::string deviceName(LIBShared::GLOGIK_DESKTOP_SERVICE_NAME);
 	deviceName += " virtual keyboard";
 
 	GKLog2(trace, "initializing ", deviceName)
@@ -79,7 +87,7 @@ VirtualKeyboard::VirtualKeyboard(void)
 	}
 }
 
-VirtualKeyboard::~VirtualKeyboard(void)
+VirtualKeyboard::~VirtualKeyboard()
 {
 	GK_LOG_FUNC
 

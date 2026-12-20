@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,14 +19,14 @@
  *
  */
 
-#ifndef SRC_BIN_GUI_QT_ABOUT_DIALOG_HPP_
-#define SRC_BIN_GUI_QT_ABOUT_DIALOG_HPP_
+#pragma once
 
-#include <QWidget>
 #include <QDialog>
-#include <QPushButton>
 
 #include "include/DepsMap.hpp"
+
+class QPushButton;
+class QWidget;
 
 namespace GLogiK
 {
@@ -45,12 +45,10 @@ class AboutDialog
 	private:
 		QPushButton* _pCopyButton;
 
-		void closeDialog(void);
+		void closeDialog();
 		void setCopyButtonVisibility(int index);
 		void copyToClipboard(const GKDepsMap_type* const pDepsMap);
 
 };
 
 } // namespace GLogiK
-
-#endif

@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,25 +19,33 @@
  *
  */
 
+#include "config.h"
+
+#include <string>
+#include <vector>
+
+#include <dbus/dbus-protocol.h> // DBUS_TYPE_* friends
 #include <dbus/dbus.h>
 
 #include "lib/utils/utils.hpp"
 
+#include "ArgBase.hpp"  // ArgBase
+
 #include "uint64.hpp"
 
-namespace NSGKDBus
+namespace GKDBUS::Types
 {
 
 using namespace NSGKUtils;
 
-void TypeUInt64::appendUInt64(const uint64_t value)
+void TypeUInt64::appendUInt64(const std::uint64_t value)
 {
 	this->appendUInt64(&_itMessage, value);
 }
 
 void TypeUInt64::appendUInt64(
 	DBusMessageIter *iter,
-	const uint64_t value)
+	const std::uint64_t value)
 {
 	GK_LOG_FUNC
 
@@ -52,14 +60,14 @@ void TypeUInt64::appendUInt64(
 #endif
 }
 
-const uint64_t ArgUInt64::getNextUInt64Argument(void)
+std::uint64_t ArgUInt64::getNextUInt64Argument()
 {
 	if( ArgBase::uint64Arguments.empty() )
 		throw EmptyContainer("missing argument : uint64");
-	const uint64_t ret = ArgBase::uint64Arguments.back();
+	const std::uint64_t ret = ArgBase::uint64Arguments.back();
 	ArgBase::uint64Arguments.pop_back();
 	return ret;
 }
 
-} // namespace NSGKDBus
+} // namespace GKDBUS::Types
 

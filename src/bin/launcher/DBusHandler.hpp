@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,11 +19,9 @@
  *
  */
 
-#ifndef SRC_BIN_LAUNCHER_DBUS_HANDLER_HPP_
-#define SRC_BIN_LAUNCHER_DBUS_HANDLER_HPP_
+#pragma once
 
 #include <cstdint>
-#include <chrono>
 
 #include "lib/dbus/GKDBus.hpp"
 
@@ -32,25 +30,25 @@ namespace GLogiK
 
 class DBusHandler
 {
-	public:
-		DBusHandler(NSGKDBus::GKDBus* pDBus);
-		~DBusHandler(void);
+	private:
+		using BusConnection = GKDBUS::BusConnection;
+		using GKDBus = GKDBUS::GKDBus;
 
-		void cleanDBusRequests(void);
+	public:
+		DBusHandler(GKDBus* pDBus);
+		~DBusHandler();
 
 	protected:
 
 	private:
-		const NSGKDBus::BusConnection & _sessionBus = NSGKDBus::GKDBus::SessionBus;
+		static constexpr BusConnection _sessionBus = GKDBus::SessionBus;
 
-		const std::chrono::steady_clock::duration _tenSeconds;
-		std::chrono::steady_clock::time_point _lastCall;
-		NSGKDBus::GKDBus* _pDBus;
+		GKDBus* _pDBus;
 
-		void initializeGKDBusSignals(void);
-		void spawnService(const uint16_t timelapse);
+		void initializeGKDBusSignals();
+		void spawnService(std::uint16_t delay);
+
+		void cleanGKDBusEvents() noexcept;
 };
 
 } // namespace GLogiK
-
-#endif

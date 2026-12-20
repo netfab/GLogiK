@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,16 +19,26 @@
  *
  */
 
+#include <unistd.h>
+
+#include <cerrno>
+
+#include <chrono>
+#include <thread>
+#include <vector>
+
 #include "lib/utils/utils.hpp"
+
+#include "devicesManager.hpp"
 
 #include "sleepInhibition.hpp"
 
-namespace GLogiK
+namespace GLogiK::Daemon
 {
 
 using namespace NSGKUtils;
 
-SleepInhibition::SleepInhibition(void)
+SleepInhibition::SleepInhibition()
 	:	_pDBus(nullptr),
 		_pDevicesManager(nullptr),
 		_sessionFramework(SessionFramework::FW_UNKNOWN),
@@ -36,12 +46,12 @@ SleepInhibition::SleepInhibition(void)
 {
 }
 
-SleepInhibition::~SleepInhibition(void)
+SleepInhibition::~SleepInhibition()
 {
 }
 
 void SleepInhibition::startSleepInhibition(
-	NSGKDBus::GKDBus* const pDBus,
+	GKDBus* const pDBus,
 	DevicesManager* const pDevicesManager)
 {
 	GK_LOG_FUNC
@@ -55,14 +65,18 @@ void SleepInhibition::startSleepInhibition(
 	{
 		/* logind */
 		case SessionFramework::FW_LOGIND:
-			_pDBus->NSGKDBus::Callback<SIGb2v>::receiveSignal(
+			_pDBus->GKDBUS::Events::Callback<SIGb2v>::receiveSignal(
 				_systemBus,
-				LOGIND_DBUS_BUS_CONNECTION_NAME,
-				LOGIND_MANAGER_DBUS_OBJECT_PATH,
-				LOGIND_MANAGER_DBUS_INTERFACE,
+				LIBShared::LOGIND_DBUS_BUS_CONNECTION_NAME,
+				LIBShared::LOGIND_MANAGER_DBUS_OBJECT_PATH,
+				LIBShared::LOGIND_MANAGER_DBUS_INTERFACE,
 				"PrepareForSleep",
-				{ {"b", "", "in", "mode"} },
-				std::bind(&SleepInhibition::handleSleepEvent, this, std::placeholders::_1)
+				{ {"b", "", "in", "mode"} }, // std::vector
+				// lambda
+				[this](const bool mode) -> void
+				{
+					this->handleSleepEvent(mode);
+				}
 			);
 			break;
 		default:
@@ -71,7 +85,7 @@ void SleepInhibition::startSleepInhibition(
 	}
 }
 
-void SleepInhibition::stopSleepInhibition(void) noexcept
+void SleepInhibition::stopSleepInhibition() noexcept
 {
 	GK_LOG_FUNC
 
@@ -79,10 +93,9 @@ void SleepInhibition::stopSleepInhibition(void) noexcept
 	{
 		/* logind */
 		case SessionFramework::FW_LOGIND:
-			_pDBus->removeSignalsInterface(_systemBus,
-				LOGIND_DBUS_BUS_CONNECTION_NAME,
-				LOGIND_MANAGER_DBUS_OBJECT_PATH,
-				LOGIND_MANAGER_DBUS_INTERFACE);
+			_pDBus->removeInterface(_systemBus,
+				LIBShared::LOGIND_MANAGER_DBUS_OBJECT_PATH,
+				LIBShared::LOGIND_MANAGER_DBUS_INTERFACE);
 			break;
 		default:
 			LOG(warning) << "unknown session tracker";
@@ -92,7 +105,7 @@ void SleepInhibition::stopSleepInhibition(void) noexcept
 	this->releaseDelayLock();
 }
 
-void SleepInhibition::inhibitSleepState(void)
+void SleepInhibition::inhibitSleepState()
 {
 	GK_LOG_FUNC
 
@@ -101,10 +114,10 @@ void SleepInhibition::inhibitSleepState(void)
 	{
 		_pDBus->initializeRemoteMethodCall(
 			_systemBus,
-			LOGIND_DBUS_BUS_CONNECTION_NAME,
-			LOGIND_MANAGER_DBUS_OBJECT_PATH,
-			LOGIND_MANAGER_DBUS_INTERFACE,
-			remoteMethod.c_str()
+			LIBShared::LOGIND_DBUS_BUS_CONNECTION_NAME,
+			LIBShared::LOGIND_MANAGER_DBUS_OBJECT_PATH,
+			LIBShared::LOGIND_MANAGER_DBUS_INTERFACE,
+			remoteMethod
 		);
 
 		_pDBus->appendStringToRemoteMethodCall("sleep"); /* What (lock type) */
@@ -146,7 +159,7 @@ void SleepInhibition::inhibitSleepState(void)
 	}
 }
 
-void SleepInhibition::releaseDelayLock(void)
+void SleepInhibition::releaseDelayLock()
 {
 	GK_LOG_FUNC
 
@@ -186,4 +199,4 @@ void SleepInhibition::handleSleepEvent(const bool mode)
 	}
 }
 
-} // namespace GLogiK
+} // namespace GLogiK::Daemon

@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,32 +19,31 @@
  *
  */
 
-#ifndef SRC_LIB_DBUS_MSG_GKDBUS_ARGTYPES_UINT16_HPP_
-#define SRC_LIB_DBUS_MSG_GKDBUS_ARGTYPES_UINT16_HPP_
+#pragma once
 
 #include <cstdint>
 
 #include <dbus/dbus.h>
 
-#include "TypeBase.hpp"
 #include "ArgBase.hpp"
+#include "TypeBase.hpp"
 
-namespace NSGKDBus
+namespace GKDBUS::Types
 {
 
 class TypeUInt16
 	:	virtual private TypeBase
 {
 	public:
-		void appendUInt16(const uint16_t value);
+		void appendUInt16(std::uint16_t value);
 
 	protected:
-		TypeUInt16(void) = default;
-		~TypeUInt16(void) = default;
+		TypeUInt16() = default;
+		~TypeUInt16() = default;
 
 		void appendUInt16(
 			DBusMessageIter *iter,
-			const uint16_t value
+			std::uint16_t value
 		);
 
 	private:
@@ -54,16 +53,14 @@ class ArgUInt16
 	:	virtual protected ArgBase
 {
 	public:
-		static const uint16_t getNextUInt16Argument(void);
+		static std::uint16_t getNextUInt16Argument();
 
 	protected:
-		ArgUInt16(void) = default;
-		~ArgUInt16(void) = default;
+		ArgUInt16() = default;
+		~ArgUInt16() = default;
 
 	private:
 
 };
 
-} // namespace NSGKDBus
-
-#endif
+} // namespace GKDBUS::Types

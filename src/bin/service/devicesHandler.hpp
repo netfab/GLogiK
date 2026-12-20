@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,8 +19,9 @@
  *
  */
 
-#ifndef SRC_BIN_SERVICE_DEVICES_HANDLER_HPP_
-#define SRC_BIN_SERVICE_DEVICES_HANDLER_HPP_
+#pragma once
+
+#include "config.h"
 
 #include <cstdint>
 
@@ -36,53 +37,59 @@
 #include "lib/shared/glogik.hpp"
 #include "lib/shared/deviceProperties.hpp"
 
-#include "include/enums.hpp"
 #include "include/base.hpp"
 #include "include/MBank.hpp"
 #include "include/LCDPP.hpp"
 
-#include "DBus.hpp"
-
-#include <config.h>
-
 #define LogRemoteCallFailure \
-	LOG(critical) << remoteMethod.c_str() << CONST_STRING_METHOD_CALL_FAILURE << e.what();
+	LOG(critical) \
+		<< remoteMethod \
+		<< LIBShared::CONST_STRING_METHOD_CALL_FAILURE << e.what();
 #define LogRemoteCallGetReplyFailure \
-	LOG(error) << remoteMethod.c_str() << CONST_STRING_METHOD_REPLY_FAILURE << e.what();
+	LOG(error) \
+		<< remoteMethod \
+		<< LIBShared::CONST_STRING_METHOD_REPLY_FAILURE << e.what();
 
 namespace fs = boost::filesystem;
 
 namespace GLogiK
 {
 
-class DevicesHandler
-	:	public DBusInst
-{
-	public:
-		DevicesHandler(void);
-		~DevicesHandler(void);
+enum class Caps : std::uint64_t;
 
-		void setGKfs(NSGKUtils::FileSystem* pGKfs);
+class DevicesHandler
+{
+	private:
+		using BusConnection = GKDBUS::BusConnection;
+		using GKDBus = GKDBUS::GKDBus;
+		using FileSystem = NSGKUtils::FileSystem;
+
+	public:
+		DevicesHandler();
+		~DevicesHandler();
+
+		void setGKfs(FileSystem* const pGKfs);
+		void setDBus(GKDBus* const pDBus);
 		void setClientID(const std::string & id);
 
 		void startDevice(
 			const std::string & devID,
-			const bool notifications = true
+			bool notifications = true
 		);
 		void stopDevice(
 			const std::string & devID,
-			const bool notifications = true
+			bool notifications = true
 		);
 		void unplugDevice(
 			const std::string & devID,
-			const bool notifications = true
+			bool notifications = true
 		);
 
-		void clearDevices(const bool notifications);
+		void clearDevices(bool notifications);
 
 		void setDeviceCurrentBankID(
 			const std::string & devID,
-			const MKeysID bankID
+			MKeysID bankID
 		);
 		banksMap_type & getDeviceBanks(
 			const std::string & devID,
@@ -94,8 +101,8 @@ class DevicesHandler
 			const std::string & mediaKeyEvent
 		);
 
-		const DevicesFilesMap_type getDevicesFilesMap(void);
-		const std::vector<std::string> getDevicesList(void);
+		DevicesFilesMap_type getDevicesFilesMap();
+		std::vector<std::string> getDevicesList();
 		const LCDPPArray_type & getDeviceLCDPluginsProperties(const std::string & devID);
 
 		void reloadDeviceConfigurationFile(const std::string & devID) noexcept;
@@ -104,12 +111,15 @@ class DevicesHandler
 	protected:
 
 	private:
-		const NSGKDBus::BusConnection & _systemBus = NSGKDBus::GKDBus::SystemBus;
-		const NSGKDBus::BusConnection & _sessionBus = NSGKDBus::GKDBus::SessionBus;
+		using DeviceProperties = LIBShared::DeviceProperties;
+
+		static constexpr BusConnection  _systemBus = GKDBus::SystemBus;
+		static constexpr BusConnection _sessionBus = GKDBus::SessionBus;
 
 		fs::path _configurationRootDirectory;
 		std::string _clientID;
-		NSGKUtils::FileSystem* _pGKfs;
+		GKDBus* _pDBus;
+		FileSystem* _pGKfs;
 
 		typedef std::set<std::string> devIDSet;
 
@@ -139,7 +149,7 @@ class DevicesHandler
 		) noexcept;
 		void initializeConfigurationDirectory(
 			DeviceProperties & device,
-			const bool check=true
+			bool check=true
 		) noexcept;
 
 		void sendDeviceConfigurationToDaemon(
@@ -150,15 +160,13 @@ class DevicesHandler
 
 		void unrefDevice(const std::string & devID);
 
-		const bool checkDeviceCapability(
+		bool checkDeviceCapability(
 			const DeviceProperties & device,
 			Caps toCheck
 		);
 
-		const MKeysIDArray_type getDeviceMKeysIDArray(const std::string & devID);
-		const GKeysIDArray_type getDeviceGKeysIDArray(const std::string & devID);
+		MKeysIDArray_type getDeviceMKeysIDArray(const std::string & devID);
+		GKeysIDArray_type getDeviceGKeysIDArray(const std::string & devID);
 };
 
 } // namespace GLogiK
-
-#endif

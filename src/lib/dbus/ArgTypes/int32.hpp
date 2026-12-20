@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,32 +19,31 @@
  *
  */
 
-#ifndef SRC_LIB_DBUS_MSG_GKDBUS_ARGTYPES_INT32_HPP_
-#define SRC_LIB_DBUS_MSG_GKDBUS_ARGTYPES_INT32_HPP_
+#pragma once
 
 #include <cstdint>
 
 #include <dbus/dbus.h>
 
-#include "TypeBase.hpp"
 #include "ArgBase.hpp"
+#include "TypeBase.hpp"
 
-namespace NSGKDBus
+namespace GKDBUS::Types
 {
 
 class TypeInt32
 	:	virtual private TypeBase
 {
 	public:
-		void appendInt32(const int32_t value);
+		void appendInt32(std::int32_t value);
 
 	protected:
-		TypeInt32(void) = default;
-		~TypeInt32(void) = default;
+		TypeInt32() = default;
+		~TypeInt32() = default;
 
 		void appendInt32(
 			DBusMessageIter *iter,
-			const int32_t value
+			std::int32_t value
 		);
 
 	private:
@@ -54,16 +53,14 @@ class ArgInt32
 	:	virtual protected ArgBase
 {
 	public:
-		static const int32_t getNextInt32Argument(void);
+		static std::int32_t getNextInt32Argument();
 
 	protected:
-		ArgInt32(void) = default;
-		~ArgInt32(void) = default;
+		ArgInt32() = default;
+		~ArgInt32() = default;
 
 	private:
 
 };
 
-} // namespace NSGKDBus
-
-#endif
+} // namespace GKDBUS::Types

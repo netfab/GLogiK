@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,16 +19,14 @@
  *
  */
 
-#ifndef SRC_LIB_DBUS_MSG_GKDBUS_ARGTYPES_GKEYSID_HPP_
-#define SRC_LIB_DBUS_MSG_GKDBUS_ARGTYPES_GKEYSID_HPP_
+#pragma once
 
 #include "TypeBase.hpp"
-#include "ArgBase.hpp"
 #include "uint8.hpp"
 
 #include "include/base.hpp"
 
-namespace NSGKDBus
+namespace GKDBUS::Types
 {
 
 class TypeGKeysID
@@ -36,11 +34,11 @@ class TypeGKeysID
 		virtual private TypeUInt8
 {
 	public:
-		void appendGKeysID(const GLogiK::GKeysID keyID);
+		void appendGKeysID(GLogiK::GKeysID keyID);
 
 	protected:
-		TypeGKeysID(void) = default;
-		~TypeGKeysID(void) = default;
+		TypeGKeysID() = default;
+		~TypeGKeysID() = default;
 
 	private:
 };
@@ -49,16 +47,14 @@ class ArgGKeysID
 	:	virtual private ArgUInt8
 {
 	public:
-		static const GLogiK::GKeysID getNextGKeysIDArgument(void);
+		static GLogiK::GKeysID getNextGKeysIDArgument();
 
 	protected:
-		ArgGKeysID(void) = default;
-		~ArgGKeysID(void) = default;
+		ArgGKeysID() = default;
+		~ArgGKeysID() = default;
 
 	private:
 
 };
 
-} // namespace NSGKDBus
-
-#endif
+} // namespace GKDBUS::Types

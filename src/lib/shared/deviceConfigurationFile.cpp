@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,20 +19,18 @@
  *
  */
 
-#include <exception>
-#include <sstream>
 #include <fstream>
+#include <sstream>
 
 #include <boost/archive/archive_exception.hpp>
-#include <boost/archive/xml_archive_exception.hpp>
 #include <boost/archive/text_oarchive.hpp>
 #include <boost/archive/text_iarchive.hpp>
-
 #include "lib/utils/utils.hpp"
 
+#include "deviceProperties.hpp"
 #include "deviceConfigurationFile.hpp"
 
-namespace GLogiK
+namespace LIBShared
 {
 
 using namespace NSGKUtils;
@@ -122,5 +120,5 @@ void DeviceConfigurationFile::save(
 	}
 }
 
-} // namespace GLogiK
+} // namespace LIBShared
 

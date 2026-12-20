@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,17 +19,18 @@
  *
  */
 
-#ifndef SRC_LIB_UTILS_FS_NOTIFY_HPP_
-#define SRC_LIB_UTILS_FS_NOTIFY_HPP_
+#pragma once
 
 #if !defined (UTILS_INSIDE_UTILS_H) && !defined (UTILS_COMPILATION)
 #error "Only "utils/utils.hpp" can be included directly, this file may disappear or change contents."
 #endif
 
+#include <cstdint>
+
 #include <map>
 #include <string>
 
-typedef std::map<std::string, const std::string> DevicesFilesMap_type;
+using DevicesFilesMap_type = std::map<std::string, const std::string>;
 
 namespace NSGKUtils
 {
@@ -53,8 +54,8 @@ struct WatchedObject
 		const int wd;
 		unsigned int count;
 
-		WatchedObject(void) = delete;
-		WatchedObject(const int num) : wd(num), count(1) {}
+		WatchedObject() = delete;
+		WatchedObject(int num) : wd(num), count(1) {}
 		~WatchedObject() = default;
 
 	protected:
@@ -66,32 +67,30 @@ struct WatchedObject
 class FSNotify
 {
 	public:
-		const int addNotifyDirectoryWatch(
+		int addNotifyDirectoryWatch(
 			const std::string & path,
-			const bool checkIfAlreadyWatched=false
+			bool checkIfAlreadyWatched=false
 		);
-		void removeNotifyWatch(const int wd) noexcept;
+		void removeNotifyWatch(int wd) noexcept;
 
-		const int getNotifyQueueDescriptor(void) const;
+		int getNotifyQueueDescriptor() const;
 
 		void readNotifyEvents(DevicesFilesMap_type & filesMap);
 
 
 	protected:
-		FSNotify(void);
-		~FSNotify(void);
+		FSNotify();
+		~FSNotify();
 
 	private:
 		std::map<std::string, WatchedObject> _watchedDescriptorsMap;
 
 		int _inotifyQueueFD;
 
-		const int addNotifyWatch(
+		int addNotifyWatch(
 			const std::string & path,
-			const uint32_t & mask
+			std::uint32_t mask
 		);
 };
 
 } // namespace NSGKUtils
-
-#endif

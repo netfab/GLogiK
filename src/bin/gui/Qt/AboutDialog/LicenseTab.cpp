@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,12 +19,21 @@
  *
  */
 
-#include <QVBoxLayout>
-#include <QPlainTextEdit>
-#include <QFont>
-#include <QString>
-#include <QFile>
+#include "config.h"
+
+#include <new>
+#include <string>
+
+#include <QByteArray>
+#include <QFrame>
+#include <QIODevice>
+
 #include <QCryptographicHash>
+#include <QFile>
+#include <QFont>
+#include <QPlainTextEdit>
+#include <QString>
+#include <QVBoxLayout>
 
 #include "lib/utils/utils.hpp"
 
@@ -35,7 +44,7 @@ namespace GLogiK
 
 using namespace NSGKUtils;
 
-void LicenseTab::buildTab(void)
+void LicenseTab::buildTab()
 {
 	GK_LOG_FUNC
 
@@ -65,6 +74,7 @@ void LicenseTab::buildTab(void)
 
 		if(licenseFile.open(QIODevice::ReadOnly | QIODevice::Text))
 		{
+			// lambda
 			auto get_hash = [] (QFile & file, QCryptographicHash::Algorithm algo)
 				-> const std::string
 			{
@@ -91,7 +101,7 @@ void LicenseTab::buildTab(void)
 			/* found license file */
 			if( sha1 == LICENSE_FILE_SHA1 )
 			{
-				QByteArray data(licenseFile.readAll());
+				QByteArray data(licenseFile.readAll()); // QByteArray
 				licenseWidget->setPlainText(QString(data));
 			}
 			else

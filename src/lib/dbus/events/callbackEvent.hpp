@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,9 +19,9 @@
  *
  */
 
-#ifndef SRC_LIB_DBUS_EVENTS_CALLBACK_EVENT_HPP_
-#define SRC_LIB_DBUS_EVENTS_CALLBACK_EVENT_HPP_
+#pragma once
 
+#include <string>
 #include <vector>
 
 #include <dbus/dbus.h>
@@ -32,8 +32,10 @@
 
 #include "lib/dbus/ArgTypes/string.hpp"
 #include "lib/dbus/ArgTypes/uint64.hpp"
+#include "lib/dbus/messages/GKDBusReply.hpp"
+#include "lib/dbus/messages/GKDBusErrorReply.hpp"
 
-namespace NSGKDBus
+namespace GKDBUS::Events
 {
 
 /* -- -- -- -- -- -- -- -- -- -- -- */
@@ -43,29 +45,44 @@ namespace NSGKDBus
 template <typename T>
 	class callbackEvent
 		:	public GKDBusEvent,
-			virtual private ArgString,
-			virtual private ArgUInt64
+			private Messages::GKDBusMessageReply,
+			private Messages::GKDBusMessageErrorReply,
+			virtual private Types::ArgString,
+			virtual private Types::ArgUInt64
 {
 	public:
 		callbackEvent(
-			const char* n,
-			const std::vector<DBusMethodArgument> & a,
-			T c,
-			GKDBusEventType t,
-			const bool i
-			);
+			const std::string & name,
+			const std::string & sender,
+			const std::vector<DBusEventArgument> & args,
+			T cb,
+			DBusEventType type,
+			bool intr
+		);
 		~callbackEvent() = default;
+
+	private:
+		callbackEvent() = delete;
+
+		T callback;
+
+		void sendReplyError(
+			DBusConnection* const connection,
+			DBusMessage* message,
+			const std::string & errorMessage
+		);
+
+		void sendCallbackError(
+			DBusConnection* const connection,
+			DBusMessage* message,
+			const std::string & errorMessage
+		);
 
 		void runCallback(
 			DBusConnection* const connection,
 			DBusMessage* message,
 			DBusMessage* asyncContainer
 		);
-
-	private:
-		callbackEvent() = delete;
-
-		T callback;
 };
 
 /* -- -- -- -- -- -- -- -- -- -- -- -- */
@@ -74,14 +91,52 @@ template <typename T>
 
 template <typename T>
 	callbackEvent<T>::callbackEvent(
-		const char* n,
-		const std::vector<DBusMethodArgument> & a,
-		T c,
-		GKDBusEventType t,
-		const bool i
-	)		:	GKDBusEvent(n, a, t, i),
-				callback(c)
+		const std::string & name,
+		const std::string & sender,
+		const std::vector<DBusEventArgument> & args,
+		T cb,
+		DBusEventType type,
+		const bool intr
+	)		:	GKDBusEvent(name, sender, args, type, intr),
+				callback(cb)
 {
+}
+
+/*
+ * exception was thrown while building reply
+ */
+template <typename T>
+	void callbackEvent<T>::sendReplyError(
+		DBusConnection* const connection,
+		DBusMessage* message,
+		const std::string & errorMessage)
+{
+	GK_LOG_FUNC
+
+	using namespace NSGKUtils;
+	LOG(error) << "DBus reply failure : " << errorMessage;
+	this->abandonReply();	/* delete reply object if allocated */
+	this->buildAndSendErrorReply(connection, message, errorMessage.c_str());
+}
+
+/*
+ * exception was thrown before or while running callback
+ */
+template <typename T>
+	void callbackEvent<T>::sendCallbackError(
+		DBusConnection* const connection,
+		DBusMessage* message,
+		const std::string & errorMessage)
+{
+	GK_LOG_FUNC
+
+	using namespace NSGKUtils;
+	LOG(error) << errorMessage;
+
+	if(this->eventType != DBusEventType::DBUS_SIGNAL_EVENT)
+	{ /* send error if something was wrong when running callback */
+		this->buildAndSendErrorReply(connection, message, errorMessage.c_str());
+	}
 }
 
 template <typename T>
@@ -93,13 +148,10 @@ template <typename T>
 	GK_LOG_FUNC
 
 	using namespace NSGKUtils;
-	const char* errorString = "runCallback not implemented";
-	LOG(error) << errorString;
-	if(this->eventType != GKDBusEventType::GKDBUS_EVENT_SIGNAL)
-		this->buildAndSendErrorReply(connection, message, errorString);
+	const std::string & errorMessage = "runCallback not implemented";
+	LOG(error) << errorMessage;
+	if(this->eventType != DBusEventType::DBUS_SIGNAL_EVENT)
+		this->buildAndSendErrorReply(connection, message, errorMessage.c_str());
 }
 
-} // namespace NSGKDBus
-
-#endif
-
+} // namespace GKDBUS::Events

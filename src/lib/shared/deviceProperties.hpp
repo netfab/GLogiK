@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,47 +19,46 @@
  *
  */
 
-#ifndef SRC_LIB_SHARED_DEVICE_PROPERTIES_HPP_
-#define SRC_LIB_SHARED_DEVICE_PROPERTIES_HPP_
+#pragma once
 
 #include <cstdint>
 
 #include <string>
 
 #include <boost/serialization/base_object.hpp>
-#include <boost/serialization/access.hpp>
 //#include <boost/serialization/version.hpp>
 
 #include "include/DeviceID.hpp"
 #include "include/LCDPP.hpp"
 
-#include "glogik.hpp"
 #include "GKeysBanksCapability.hpp"
 
-namespace GLogiK
+namespace boost { namespace serialization { class access; } }
+
+namespace LIBShared
 {
 
 class BacklightCapability
 {
 	public:
 		void setRGBBytes(
-			const uint8_t r,
-			const uint8_t g,
-			const uint8_t b
+			std::uint8_t r,
+			std::uint8_t g,
+			std::uint8_t b
 		);
 		void getRGBBytes(
-			uint8_t & r,
-			uint8_t & g,
-			uint8_t & b
+			std::uint8_t & r,
+			std::uint8_t & g,
+			std::uint8_t & b
 		) const;
 
 	protected:
-		BacklightCapability(void);
-		virtual ~BacklightCapability(void) = 0;
+		BacklightCapability();
+		virtual ~BacklightCapability() = 0;
 
-		uint8_t _red;
-		uint8_t _green;
-		uint8_t _blue;
+		std::uint8_t _red;
+		std::uint8_t _green;
+		std::uint8_t _blue;
 
 	private:
 		friend class boost::serialization::access;
@@ -78,23 +77,26 @@ class BacklightCapability
 
 class LCDScreenCapability
 {
+	private:
+		using LCDPPArray_type = GLogiK::LCDPPArray_type;
+
 	public:
 		static const LCDPPArray_type _LCDPluginsPropertiesEmptyArray;
 
-		const LCDPPArray_type & getLCDPluginsProperties(void) const;
+		const LCDPPArray_type & getLCDPluginsProperties() const;
 		void setLCDPluginsProperties(const LCDPPArray_type & props);
 
-		const uint64_t getLCDPluginsMask1(void) const;
+		std::uint64_t getLCDPluginsMask1() const;
 		void setLCDPluginsMask(
-			const uint8_t maskID,
-			const uint64_t mask
+			std::uint8_t maskID,
+			std::uint64_t mask
 		);
 
 	protected:
-		LCDScreenCapability(void);
-		virtual ~LCDScreenCapability(void) = 0;
+		LCDScreenCapability();
+		virtual ~LCDScreenCapability() = 0;
 
-		uint64_t _LCDPluginsMask1;
+		std::uint64_t _LCDPluginsMask1;
 
 	private:
 
@@ -114,23 +116,23 @@ class LCDScreenCapability
 class clientDevice
 	:	public BacklightCapability,
 		public LCDScreenCapability,
-		public DeviceID
+		public GLogiK::DeviceID
 {
 	public:
-		clientDevice(void);
-		~clientDevice(void);
+		clientDevice();
+		~clientDevice();
 
-		const uint64_t getCapabilities(void) const;
+		std::uint64_t getCapabilities() const;
 
 		void setProperties(
 			const std::string & vendor,
 			const std::string & product,
 			const std::string & name,
-			const uint64_t capabilities
+			std::uint64_t capabilities
 		);
 
 	protected:
-		uint64_t _capabilities;
+		std::uint64_t _capabilities;
 
 	private:
 
@@ -153,17 +155,17 @@ class DeviceProperties
 		public GKeysBanksCapability
 {
 	public:
-		DeviceProperties(void);
-		~DeviceProperties(void);
+		DeviceProperties();
+		~DeviceProperties();
 
-		const int getWatchDescriptor(void) const;
+		int getWatchDescriptor() const;
 		void setWatchDescriptor(int wd);
 
 		void setProperties(
 			const std::string & vendor,
 			const std::string & product,
 			const std::string & name,
-			const uint64_t capabilities)
+			std::uint64_t capabilities)
 		{
 			clientDevice::setProperties(vendor, product, name, capabilities);
 		}
@@ -187,8 +189,6 @@ class DeviceProperties
 		}
 };
 
-} // namespace GLogiK
+} // namespace LIBShared
 
 //BOOST_CLASS_VERSION(GLogiK::DeviceProperties, 1)
-
-#endif

@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,14 +19,15 @@
  *
  */
 
-#ifndef SRC_LIB_DBUS_MSG_GKDBUS_ERROR_REPLY_HPP_
-#define SRC_LIB_DBUS_MSG_GKDBUS_ERROR_REPLY_HPP_
+#pragma once
+
+#include <string>
 
 #include <dbus/dbus.h>
 
 #include "GKDBusMessage.hpp"
 
-namespace NSGKDBus
+namespace GKDBUS::Messages
 {
 
 class GKDBusErrorReply : public GKDBusMessage
@@ -35,7 +36,7 @@ class GKDBusErrorReply : public GKDBusMessage
 		GKDBusErrorReply(
 			DBusConnection* const connection,
 			DBusMessage* message,
-			const char* errorMessage
+			const std::string & errorMessage
 		);
 		~GKDBusErrorReply();
 
@@ -55,14 +56,14 @@ class GKDBusMessageErrorReply
 		void initializeErrorReply(
 			DBusConnection* const connection,
 			DBusMessage* message,
-			const char* errorMessage
+			const std::string & errorMessage
 		);
-		void sendErrorReply(void);
+		void sendErrorReply();
 
 		void buildAndSendErrorReply(
 			DBusConnection* const connection,
 			DBusMessage* message,
-			const char* errorMessage
+			const std::string & errorMessage
 		);
 
 	private:
@@ -70,6 +71,4 @@ class GKDBusMessageErrorReply
 
 };
 
-} // namespace NSGKDBus
-
-#endif
+} // namespace GKDBUS::Messages

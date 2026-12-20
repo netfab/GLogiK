@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,22 +19,57 @@
  *
  */
 
-#ifndef SRC_LIB_DBUS_GKDBUS_EVENTS_HPP_
-#define SRC_LIB_DBUS_GKDBUS_EVENTS_HPP_
+#pragma once
 
-#include <string>
-#include <vector>
 #include <map>
 #include <set>
 #include <sstream>
+#include <string>
+#include <vector>
 
-#include "lib/dbus/GKDBusConnection.hpp"
+#include <dbus/dbus.h> // DBusConnection
+
+// "s" - string
+// "a" - array of
+// "v" - void
+// "b" - bool
+// "y" - byte
+// "t" - uint64_t
+// "m" - M-KeyID
+// "G" - G-KeyID
+// "M" - Macro
+// "B" - Bank (mBank_type)
+// "P" - LCD Plugins Properties
+// "D" - GKDepsMap_type
 
 #include "events/callback.hpp"
+#include "events/GKDBusEvent.hpp"
 
-namespace NSGKDBus
+#include "events/SIGas2v.hpp"    //         array of string to void
+#include "events/SIGb2v.hpp"     //                    bool to void
+#include "events/SIGq2v.hpp"     //                uint16_t to void
+#include "events/SIGs2as.hpp"    //       string to array of string
+#include "events/SIGs2b.hpp"     //                  string to bool
+#include "events/SIGs2D.hpp"     //        string to GKDepsMap_type
+#include "events/SIGs2s.hpp"     //                string to string
+#include "events/SIGs2v.hpp"     //                  string to void
+#include "events/SIGsG2v.hpp"    // one string one G-KeyID to void
+#include "events/SIGsGM2v.hpp"   // one string one G-KeyID one macro to void
+#include "events/SIGsm2v.hpp"    // one string one M-KeyID to void
+#include "events/SIGss2aG.hpp"   //  two strings to array of G-KeyID
+#include "events/SIGss2am.hpp"   //  two strings to array of M-KeyID
+#include "events/SIGss2aP.hpp"   //  two strings to array of LCD Plugins Properties
+#include "events/SIGss2b.hpp"    //             two strings to bool
+#include "events/SIGss2s.hpp"    //           two strings to string
+#include "events/SIGss2v.hpp"    //             two strings to void
+#include "events/SIGssyt2b.hpp"  // two strings one byte one uint64_t to bool
+#include "events/SIGssyyy2b.hpp" // two strings three bytes to bool
+#include "events/SIGv2v.hpp"     //                    void to void
+
+#include "GKDBusConnection.hpp"
+
+namespace GKDBUS::Events
 {
-
 
 class GKDBusEvents
 	:	public Callback<SIGas2v>,
@@ -58,66 +93,67 @@ class GKDBusEvents
 		public Callback<SIGssyyy2b>,
 		public Callback<SIGv2v>
 {
+	private:
+		using BusConnection = GKDBUS::BusConnection;
+
+		using DBusEventsContainer =
+			std::map<BusConnection,
+				std::map<std::string, /* object path */
+					std::map<std::string, /* interface */
+						std::vector<DBusEvent*>
+					>
+				>
+			>;
+
 	public:
 		void declareIntrospectableSignal(
-			const BusConnection bus,
-			const char* object,
-			const char* interface,
-			const char* name,
-			const std::vector<DBusMethodArgument> & args
+			BusConnection eventBus,
+			const std::string & eventObjectPath,
+			const std::string & eventInterface,
+			const std::string & eventName,
+			const std::vector<DBusEventArgument> & args
 		);
 
 /*
 		void removeMethod(
-			const BusConnection eventBus,
-			const char* eventObjectPath,
-			const char* eventInterface,
-			const char* eventName
+			BusConnection eventBus,
+			const std::string & eventObjectPath,
+			const std::string & eventInterface,
+			const std::string & eventName
 		);
 */
 
-		void removeMethodsInterface(
-			const BusConnection eventBus,
-			const char* eventObjectPath,
-			const char* eventInterface
+		void removeInterface(
+			BusConnection bus,
+			const std::string & objectPath,
+			const std::string & interface
 		) noexcept;
 
-		void removeSignalsInterface(
-			const BusConnection eventBus,
-			const char* eventSender,
-			const char* eventObjectPath,
-			const char* eventInterface
+		void removeIntrospectableSignalsInterface(
+			BusConnection bus,
+			const std::string & objectPath,
+			const std::string & interface
 		) noexcept;
 
 	protected:
-		GKDBusEvents(const std::string & rootNodePath);
-		~GKDBusEvents(void);
+		GKDBusEvents() = default;
+		~GKDBusEvents() = default;
 
-		const std::string & getRootNodePath(void) const;
-		void clearDBusEvents(void) noexcept;
+		void clearDBusEvents() noexcept;
+		std::string getRootNodeIntrospection() noexcept;
 
-		std::map<BusConnection,
-			std::map<std::string, /* object path */
-				std::map<std::string, /* interface */
-					std::vector<GKDBusEvent*> > > > _DBusEvents;
+		DBusEventsContainer _DBusEvents;
 
 	private:
-		std::map<BusConnection,
-			std::map<std::string, /* object path */
-				std::map<std::string, /* interface */
-					std::vector<GKDBusIntrospectableSignal> > > > _DBusIntrospectableSignals;
-
-		std::map<BusConnection,
-			std::vector<std::string> > _DBusIntrospectableObjects;
+		DBusEventsContainer _DBusIntrospectableSignals;
 
 		std::set<std::string> _DBusInterfaces;
-		std::string _rootNodePath;
 
 	protected:
 		thread_local static BusConnection currentBus;
 
 	private:
-		const char* const _FREEDESKTOP_DBUS_INTROSPECTABLE_STANDARD_INTERFACE =
+		const std::string _FREEDESKTOP_DBUS_INTROSPECTABLE_STANDARD_INTERFACE =
 			"org.freedesktop.DBus.Introspectable";
 		virtual DBusConnection* const getDBusConnection(BusConnection wantedConnection) const = 0;
 
@@ -130,63 +166,65 @@ class GKDBusEvents
 			std::ostringstream & xml,
 			bool & interfaceOpened
 		);
-		void eventToXMLMethod(
+		void eventToXML(
 			std::ostringstream & xml,
-			const GKDBusEvent* DBusEvent
+			const DBusEvent* event
 		);
-		void signalToXMLSignal(
-			std::ostringstream & xml,
-			const GKDBusIntrospectableSignal & signal
-		);
-		const std::string getObjectFromObjectPath(const std::string & objectPath);
-		const std::string introspect(const std::string & askedObjectPath);
-		const std::string introspectRootNode(void);
+		std::string introspect(const std::string & askedObjectPath);
 
 		/*
 		void removeEvent(
-			const BusConnection eventBus,
-			const char* eventObjectPath,
-			const char* eventInterface,
-			const char* eventName
+			BusConnection eventBus,
+			const std::string & eventObjectPath,
+			const std::string & eventInterface,
+			const std::string & eventName
 		);
 		*/
 
-		void addEvent(
-			const BusConnection eventBus,
-			const char* eventSender,
-			const char* eventObjectPath,
-			const char* eventInterface,
-			GKDBusEvent* event
+		void exposeIntrospectMethod(
+			BusConnection eventBus,
+			const std::string & eventObjectPath
 		);
 
-		const std::string buildSignalRuleMatch(
-			const char* sender,
-			const char* interface,
-			const char* eventName
+		void addEvent(
+			BusConnection eventBus,
+			const std::string & eventObjectPath,
+			const std::string & eventInterface,
+			DBusEvent* event
+		);
+
+		std::string buildSignalRuleMatch(
+			const std::string & sender,
+			const std::string & interface,
+			const std::string & eventName
 		) noexcept;
 
 		void addSignalRuleMatch(
-			const BusConnection eventBus,
-			const char* sender,
-			const char* interface,
-			const char* eventName
+			BusConnection eventBus,
+			const std::string & sender,
+			const std::string & interface,
+			const std::string & eventName
 		) noexcept;
 
 		void removeSignalRuleMatch(
-			const BusConnection eventBus,
-			const char* sender,
-			const char* interface,
-			const char* eventName
+			BusConnection eventBus,
+			const std::string & sender,
+			const std::string & interface,
+			const std::string & eventName
 		) noexcept;
 
-		void removeInterface(
-			const BusConnection eventBus,
-			const char* sender,
-			const char* eventObjectPath,
-			const char* eventInterface
+		bool findInterface(
+			DBusEventsContainer & DBusEvents,
+			BusConnection bus,
+			const std::string & objectPath,
+			const std::string & interface
+		) noexcept;
+
+		void removeDBusEventsInterface(
+			BusConnection bus,
+			const std::string & objectPath,
+			const std::string & interface
 		) noexcept;
 };
 
-} // namespace NSGKDBus
-
-#endif
+} // namespace GKDBUS::Events

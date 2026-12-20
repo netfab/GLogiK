@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,12 +19,16 @@
  *
  */
 
+#include "lib/dbus/ArgTypes/ArgBase.hpp"     // ArgBase
+#include "lib/dbus/ArgTypes/stringArray.hpp" // ArgStringArray
+
 #include "lib/utils/utils.hpp"
+
+#include "callbackEvent.hpp"
 
 #include "SIGas2v.hpp"
 
-
-namespace NSGKDBus
+namespace GKDBUS::Events
 {
 
 using namespace NSGKUtils;
@@ -41,7 +45,7 @@ template <>
 
 	try
 	{
-		const std::vector<std::string> arg( ArgStringArray::getNextStringArray() );
+		const std::vector<std::string> arg( Types::ArgStringArray::getNextStringArray() );
 
 		/* call array of string to void callback */
 		this->callback(arg);
@@ -54,5 +58,5 @@ template <>
 	/* don't need to send a reply */
 }
 
-} // namespace NSGKDBus
+} // namespace GKDBUS::Events
 

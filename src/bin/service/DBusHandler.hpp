@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,52 +19,72 @@
  *
  */
 
-#ifndef SRC_BIN_SERVICE_DBUS_HANDLER_HPP_
-#define SRC_BIN_SERVICE_DBUS_HANDLER_HPP_
+#pragma once
 
 #include <vector>
 #include <string>
 
-#include <cstdint>
-
 #include <sys/types.h>
 
-#include "lib/utils/utils.hpp"
 #include "lib/dbus/GKDBus.hpp"
+#include "lib/shared/glogik.hpp"
+#include "lib/utils/utils.hpp"
 
 #include "include/base.hpp"
 #include "include/LCDPP.hpp"
 #include "include/DepsMap.hpp"
+#include "include/DeviceID.hpp"
 
 #include "devicesHandler.hpp"
 #include "GKeysEventManager.hpp"
-#include "DBus.hpp"
 
 namespace GLogiK
 {
 
 class DBusHandler
-	:	public DBusInst
 {
+	private:
+		using BusConnection = GKDBUS::BusConnection;
+		using GKDBus = GKDBUS::GKDBus;
+		using FileSystem = NSGKUtils::FileSystem;
+
 	public:
 		DBusHandler(
 			pid_t pid,
-			NSGKUtils::FileSystem* pGKfs,
+			FileSystem* pGKfs,
+			GKDBus* pDBus,
 			GKDepsMap_type* dependencies
 		);
-		~DBusHandler(void);
+		~DBusHandler();
 
 		static bool WantToExit;	/* true if we want to exit */
+		static bool WantToRestart;	/* true if we want to restart */
 		static void handleSignal(int signum);
 
-		const bool getExitStatus(void) const;
-		void checkNotifyEvents(NSGKUtils::FileSystem* pGKfs);
+		void checkNotifyEvents();
+
+		DevicesMap_type getDevicesMap();
+
+		/* return true when at least one device was updated (started/stopped/unplugged) */
+		bool isAnyDeviceUpdated() const;
+
+		void resetDevicesUpdatedEvent();
+
+		/* exit and restart the service on next main loop iteration */
+		void restartService();
+
+		void startDevice(const std::string & devID);
+		void stopDevice(const std::string & devID);
+		void restartDevice(const std::string & devID);
+
+		/* return true if we want to exit on next main loop iteration */
+		bool wantToStop() const;
 
 	protected:
 
 	private:
-		static constexpr NSGKDBus::BusConnection const & _sessionBus = NSGKDBus::GKDBus::SessionBus;
-		static constexpr NSGKDBus::BusConnection const & _systemBus = NSGKDBus::GKDBus::SystemBus;
+		static constexpr BusConnection const _sessionBus = GKDBus::SessionBus;
+		static constexpr BusConnection const  _systemBus = GKDBus::SystemBus;
 
 		GKeysEventManager _GKeysEvent;
 		DevicesHandler _devices;
@@ -75,38 +95,44 @@ class DBusHandler
 		std::string _sessionState;		/* session state */
 
 		const GKDepsMap_type* const _pDepsMap;
+		GKDBus* const _pDBus;
+		FileSystem* const _pGKfs;
 
+		using SessionFramework = LIBShared::SessionFramework;
 		SessionFramework _sessionFramework;
 
-		bool _registerStatus;		/* true == registered with daemon */
+		bool _devicesUpdatedEvent;	/* true when at least one device
+									   was updated (started/stopped/unplugged) */
+		bool _registerStatus;	/* true == registered with daemon */
 
 		/* -- -- -- */
+		void updateSystrayContextMenu();
 
 		void setCurrentSessionObjectPath(pid_t pid);
-		const std::string getCurrentSessionState(void);
+		std::string getCurrentSessionState();
 
-		void updateSessionState(void);
+		void updateSessionState();
 
-		void registerWithDaemon(void);
-		void unregisterWithDaemon(void);
+		void registerWithDaemon();
+		void unregisterWithDaemon();
 
 		void getDaemonDependenciesMap(GKDepsMap_type* const dependencies);
 
-		void cleanGKDBusEvents(void) noexcept;
-		void prepareToStop(const bool notifications = true);
+		void cleanGKDBusEvents() noexcept;
+		void prepareToStop(bool notifications = true);
 
-		void reportChangedState(void) noexcept;
+		void reportChangedState() noexcept;
 
-		void initializeDevices(void);
-		void initializeGKDBusSignals(void);
-		void initializeGKDBusMethods(void);
+		void initializeDevices();
+		void initializeGKDBusSignals();
+		void initializeGKDBusMethods();
 
-		static void sendServiceStartRequest(void);
-		void sendDevicesUpdatedSignal(void);
+		void sendServiceStartRequest() const;
+		void sendDevicesUpdatedSignal();
 
 		/* signals from daemon */
-		void daemonIsStopping(void);
-		void daemonIsStarting(void);
+		void daemonIsStopping();
+		void daemonIsStarting();
 
 		void devicesStarted(const std::vector<std::string> & devicesID);
 		void devicesStopped(const std::vector<std::string> & devicesID);
@@ -118,32 +144,31 @@ class DBusHandler
 		);
 		void deviceGKeyEvent(
 			const std::string & devID,
-			const GKeysID keyID
+			GKeysID keyID
 		);
 		void deviceMBankSwitch(
 			const std::string & devID,
-			const MKeysID bankID
+			MKeysID bankID
 		);
 		void deviceMacroRecorded(
 			const std::string & devID,
-			const GKeysID keyID,
+			GKeysID keyID,
 			const macro_type & macro
 		);
 		void deviceMacroCleared(
 			const std::string & devID,
-			const GKeysID keyID
+			GKeysID keyID
 		);
 
 		/* -- */
-
 		/* signal and request from GUI  */
 		void deviceStatusChangeRequest(
 			const std::string & devID,
 			const std::string & remoteMethod
 		);
 
-		const std::vector<std::string> getDevicesList(const std::string & reserved);
-		const std::vector<std::string> getInformations(const std::string & reserved);
+		std::vector<std::string> getDevicesList(const std::string & reserved);
+		std::vector<std::string> getInformations(const std::string & reserved);
 		const LCDPPArray_type & getDeviceLCDPluginsProperties(
 			const std::string & devID,
 			const std::string & reserved
@@ -151,6 +176,15 @@ class DBusHandler
 		const GKDepsMap_type & getExecutablesDependenciesMap(const std::string & reserved);
 };
 
-} // namespace GLogiK
+inline bool DBusHandler::isAnyDeviceUpdated() const
+{
+	return _devicesUpdatedEvent;
+}
 
-#endif
+inline void DBusHandler::updateSystrayContextMenu()
+{
+	/* used by service main loop */
+	_devicesUpdatedEvent = true;
+}
+
+} // namespace GLogiK

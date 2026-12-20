@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,8 +19,7 @@
  *
  */
 
-#ifndef SRC_LIB_DBUS_MSG_GKDBUS_MESSAGE_HPP_
-#define SRC_LIB_DBUS_MSG_GKDBUS_MESSAGE_HPP_
+#pragma once
 
 #include <dbus/dbus.h>
 
@@ -40,34 +39,34 @@
 #include "lib/dbus/ArgTypes/LCDPPArray.hpp"
 #include "lib/dbus/ArgTypes/DepsMap.hpp"
 
-namespace NSGKDBus
+namespace GKDBUS::Messages
 {
 
 class GKDBusMessage
-	:	virtual public TypeBase,
-		public TypeBoolean,
-		virtual public TypeString,
-		public TypeStringArray,
-		virtual public TypeUInt64,
-		virtual public TypeUInt8,
-		virtual public TypeUInt16,
-		public TypeUInt32,
-		public TypeGKeysID,
-		public TypeGKeysIDArray,
-		public TypeMKeysID,
-		public TypeMKeysIDArray,
-		public TypeMacro,
-		public TypeLCDPPArray,
-		public TypeGKDepsMap
+	:	virtual public Types::TypeBase,
+		public Types::TypeBoolean,
+		virtual public Types::TypeString,
+		public Types::TypeStringArray,
+		virtual public Types::TypeUInt64,
+		virtual public Types::TypeUInt8,
+		virtual public Types::TypeUInt16,
+		public Types::TypeUInt32,
+		public Types::TypeGKeysID,
+		public Types::TypeGKeysIDArray,
+		public Types::TypeMKeysID,
+		public Types::TypeMKeysIDArray,
+		public Types::TypeMacro,
+		public Types::TypeLCDPPArray,
+		public Types::TypeGKDepsMap
 {
 	public:
 
 	protected:
 		GKDBusMessage(
 			DBusConnection* const connection,
-			const bool check=false
+			bool check=false
 		);
-		~GKDBusMessage(void);
+		~GKDBusMessage();
 
 		DBusConnection* _connection;
 		DBusMessage* _message;
@@ -76,6 +75,4 @@ class GKDBusMessage
 
 };
 
-} // namespace NSGKDBus
-
-#endif
+} // namespace GKDBUS::Messages

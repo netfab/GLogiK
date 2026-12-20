@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,8 +19,7 @@
  *
  */
 
-#ifndef SRC_INCLUDE_MBANK_HPP_
-#define SRC_INCLUDE_MBANK_HPP_
+#pragma once
 
 #include "base.hpp"
 
@@ -29,7 +28,7 @@
 namespace GLogiK
 {
 
-enum class GKeyEventType : uint8_t
+enum class GKeyEventType : std::uint8_t
 {
 	GKEY_INACTIVE = 0,
 	GKEY_MACRO,
@@ -40,7 +39,7 @@ enum class GKeyEventType : uint8_t
 class GKeysEvent
 {
 	public:
-		GKeysEvent(void) :
+		GKeysEvent() :
 			_GKeyMacro({}),
 			_GKeyCommand(""),
 			_GKeyEventType(GKeyEventType::GKEY_INACTIVE)
@@ -56,22 +55,22 @@ class GKeysEvent
 				_GKeyEventType = GKeyEventType::GKEY_INACTIVE;
 		}
 
-		const GKeyEventType getEventType(void) const { return _GKeyEventType; }
+		const GKeyEventType getEventType() const { return _GKeyEventType; }
 		void setEventType(const GKeyEventType eventType) { _GKeyEventType = eventType; }
 
-		void clearMacro(void) {
+		void clearMacro() {
 			_GKeyMacro.clear();
 		}
-		const macro_type & getMacro(void) const { return _GKeyMacro; }
+		const macro_type & getMacro() const { return _GKeyMacro; }
 
-		const std::string & getCommand(void) const { return _GKeyCommand; };
+		const std::string & getCommand() const { return _GKeyCommand; };
 		void setCommand(const std::string & command) {
 			if( ! command.empty() ) {
 				_GKeyCommand = command;
 			}
 			else this->clearCommand();
 		};
-		void clearCommand(void) {
+		void clearCommand() {
 			_GKeyCommand.clear();
 		}
 
@@ -97,5 +96,3 @@ typedef std::map<GKeysID, GKeysEvent> mBank_type;
 typedef std::map<MKeysID, mBank_type> banksMap_type;
 
 } // namespace GLogiK
-
-#endif

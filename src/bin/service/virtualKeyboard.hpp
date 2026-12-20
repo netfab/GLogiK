@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,31 +19,28 @@
  *
  */
 
-#ifndef SRC_BIN_SERVICE_VIRTUAL_KEYBOARD_HPP_
-#define SRC_BIN_SERVICE_VIRTUAL_KEYBOARD_HPP_
+#pragma once
 
-#include <string>
-
-#include <libevdev/libevdev.h>
-#include <libevdev/libevdev-uinput.h>
-
-#include "include/base.hpp"
+struct libevdev;
+struct libevdev_uinput;
 
 namespace GLogiK
 {
 
+struct KeyEvent;
+
 class VirtualKeyboard
 {
 	public:
-		VirtualKeyboard(void);
-		~VirtualKeyboard(void);
+		VirtualKeyboard();
+		~VirtualKeyboard();
 
 		void sendKeyEvent(const KeyEvent & key);
 
 	protected:
 	private:
-		libevdev *_pDevice;
-		libevdev_uinput *_pUInputDevice;
+		libevdev* _pDevice;
+		libevdev_uinput* _pUInputDevice;
 
 		void enableEventType(unsigned int type);
 		void enableEventCode(
@@ -53,5 +50,3 @@ class VirtualKeyboard
 };
 
 } // namespace GLogiK
-
-#endif

@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -25,26 +25,26 @@
 
 #include "deviceProperties.hpp"
 
-namespace GLogiK
+namespace LIBShared
 {
 
 using namespace NSGKUtils;
 
-BacklightCapability::BacklightCapability(void)
+BacklightCapability::BacklightCapability()
 	:	_red(0xFF),
 		_green(0xFF),
 		_blue(0xFF)
 {
 }
 
-BacklightCapability::~BacklightCapability(void)
+BacklightCapability::~BacklightCapability()
 {
 }
 
 void BacklightCapability::setRGBBytes(
-	const uint8_t r,
-	const uint8_t g,
-	const uint8_t b)
+	const std::uint8_t r,
+	const std::uint8_t g,
+	const std::uint8_t b)
 {
 	_red	= r & 0xFF;
 	_green	= g & 0xFF;
@@ -52,9 +52,9 @@ void BacklightCapability::setRGBBytes(
 }
 
 void BacklightCapability::getRGBBytes(
-	uint8_t & r,
-	uint8_t & g,
-	uint8_t & b) const
+	std::uint8_t & r,
+	std::uint8_t & g,
+	std::uint8_t & b) const
 {
 	r = _red;
 	g = _green;
@@ -63,26 +63,28 @@ void BacklightCapability::getRGBBytes(
 
 /* -- -- -- */
 
-const LCDPPArray_type LCDScreenCapability::_LCDPluginsPropertiesEmptyArray = {};
+const GLogiK::LCDPPArray_type LCDScreenCapability::_LCDPluginsPropertiesEmptyArray = {};
 
-LCDScreenCapability::LCDScreenCapability(void)
+LCDScreenCapability::LCDScreenCapability()
 	:	_LCDPluginsMask1(0)
 {
 }
 
-LCDScreenCapability::~LCDScreenCapability(void)
+LCDScreenCapability::~LCDScreenCapability()
 {
 }
 
-const uint64_t LCDScreenCapability::getLCDPluginsMask1(void) const
+std::uint64_t LCDScreenCapability::getLCDPluginsMask1() const
 {
 	return _LCDPluginsMask1;
 }
 
 void LCDScreenCapability::setLCDPluginsMask(
-	const uint8_t maskID,
-	const uint64_t mask)
+	const std::uint8_t maskID,
+	const std::uint64_t mask)
 {
+	using LCDPluginsMask = GLogiK::LCDPluginsMask;
+
 	if(maskID > static_cast<unsigned int>(LCDPluginsMask::GK_LCD_PLUGINS_MASK_1))
 		throw GLogiKExcept("wrong maskID value");
 
@@ -90,12 +92,12 @@ void LCDScreenCapability::setLCDPluginsMask(
 	_LCDPluginsMask1 = mask;
 }
 
-const LCDPPArray_type & LCDScreenCapability::getLCDPluginsProperties(void) const
+const GLogiK::LCDPPArray_type & LCDScreenCapability::getLCDPluginsProperties() const
 {
 	return _LCDPluginsProperties;
 }
 
-void LCDScreenCapability::setLCDPluginsProperties(const LCDPPArray_type & props)
+void LCDScreenCapability::setLCDPluginsProperties(const GLogiK::LCDPPArray_type & props)
 {
 	_LCDPluginsProperties = props;
 }
@@ -118,7 +120,7 @@ void clientDevice::setProperties(
 	const std::string & vendor,
 	const std::string & product,
 	const std::string & name,
-	const uint64_t capabilities)
+	std::uint64_t capabilities)
 {
 	this->setVendor(vendor);
 	this->setProduct(product);
@@ -128,34 +130,36 @@ void clientDevice::setProperties(
 
 /* -- -- -- */
 
-const uint64_t clientDevice::getCapabilities(void) const
+std::uint64_t clientDevice::getCapabilities() const
 {
 	return _capabilities;
 }
 
 /* -- -- -- */
 
-DeviceProperties::DeviceProperties(void)
+DeviceProperties::DeviceProperties()
 	:	_watchedDescriptor(-1)
 {
 }
 
-DeviceProperties::~DeviceProperties(void)
+DeviceProperties::~DeviceProperties()
 {
 }
 
-const int DeviceProperties::getWatchDescriptor(void) const
+int DeviceProperties::getWatchDescriptor() const
 {
 	return _watchedDescriptor;
 }
 
-void DeviceProperties::setWatchDescriptor(int wd)
+void DeviceProperties::setWatchDescriptor(const int wd)
 {
 	_watchedDescriptor = wd;
 }
 
 void DeviceProperties::setProperties(const DeviceProperties & dev)
 {
+	using LCDScreenPlugin = GLogiK::LCDScreenPlugin;
+
 	dev.getRGBBytes(_red, _green, _blue);
 
 	_GKeysBanks			= dev._GKeysBanks;
@@ -170,5 +174,5 @@ void DeviceProperties::setProperties(const DeviceProperties & dev)
 }
 
 /* -- -- -- */
-} // namespace GLogiK
+} // namespace LIBShared
 

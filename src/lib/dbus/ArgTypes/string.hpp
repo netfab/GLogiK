@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,19 +19,17 @@
  *
  */
 
-#ifndef SRC_LIB_DBUS_MSG_GKDBUS_ARGTYPES_STRING_HPP_
-#define SRC_LIB_DBUS_MSG_GKDBUS_ARGTYPES_STRING_HPP_
+#pragma once
 
 #include <string>
-#include <vector>
 
 #include <dbus/dbus.h>
 
-#include "TypeBase.hpp"
 #include "ArgBase.hpp"
+#include "TypeBase.hpp"
 #include "uint64.hpp"
 
-namespace NSGKDBus
+namespace GKDBUS::Types
 {
 
 class TypeString
@@ -42,8 +40,8 @@ class TypeString
 		void appendString(const std::string & value);
 
 	protected:
-		TypeString(void) = default;
-		~TypeString(void) = default;
+		TypeString() = default;
+		~TypeString() = default;
 
 		void appendString(
 			DBusMessageIter *iter,
@@ -58,17 +56,15 @@ class ArgString
 		virtual private ArgUInt64
 {
 	public:
-		static const std::string & getNextStringArgument(void);
+		static const std::string & getNextStringArgument();
 
 	protected:
-		ArgString(void) = default;
-		~ArgString(void) = default;
+		ArgString() = default;
+		~ArgString() = default;
 
 	private:
 		thread_local static std::string currentString;
 
 };
 
-} // namespace NSGKDBus
-
-#endif
+} // namespace GKDBUS::Types

@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,15 +19,17 @@
  *
  */
 
-#ifndef SRC_LIB_UTILS_FILESYSTEM_HPP_
-#define SRC_LIB_UTILS_FILESYSTEM_HPP_
+#pragma once
 
 #if !defined (UTILS_INSIDE_UTILS_H) && !defined (UTILS_COMPILATION)
 #error "Only "utils/utils.hpp" can be included directly, this file may disappear or change contents."
 #endif
 
+#include "config.h"
+
 #include <set>
 #include <string>
+
 #include <boost/filesystem.hpp>
 
 #include "FSNotify.hpp"
@@ -41,19 +43,19 @@ class FileSystem
 	:	public FSNotify
 {
 	public:
-		FileSystem(void) = default;
-		~FileSystem(void) = default;
+		FileSystem() = default;
+		~FileSystem() = default;
 
 		static void createDirectory(
 			const fs::path & directory,
-			const fs::perms prms = fs::no_perms
+			fs::perms prms = fs::no_perms
 		);
 
 #if DEBUGGING_ON
-		static void traceLastDirectoryCreation(void) noexcept;
+		static void traceLastDirectoryCreation() noexcept;
 #endif
 
-		const std::string getNextAvailableFileName(
+		std::string getNextAvailableFileName(
 			const std::set<std::string> & toSkip,
 			const fs::path & directory,
 			const std::string & baseName,
@@ -69,5 +71,3 @@ class FileSystem
 };
 
 } // namespace NSGKUtils
-
-#endif

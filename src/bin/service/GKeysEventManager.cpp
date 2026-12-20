@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,7 +19,10 @@
  *
  */
 
+#include "config.h"
+
 #include <string>
+#include <string_view>
 #include <vector>
 #include <sstream>
 #include <stdexcept>
@@ -27,6 +30,7 @@
 #include "lib/shared/glogik.hpp"
 #include "lib/utils/utils.hpp"
 
+#include "virtualKeyboard.hpp"
 #include "GKeysEventManager.hpp"
 
 namespace GLogiK
@@ -34,11 +38,11 @@ namespace GLogiK
 
 using namespace NSGKUtils;
 
-GKeysEventManager::GKeysEventManager(void)
+GKeysEventManager::GKeysEventManager()
 {
 }
 
-GKeysEventManager::~GKeysEventManager(void)
+GKeysEventManager::~GKeysEventManager()
 {
 }
 
@@ -49,7 +53,7 @@ void GKeysEventManager::runEvent(
 {
 	GK_LOG_FUNC
 
-	if(keyID == GKeyID_INV)
+	if(keyID == GKeysID::GKEY_INVALID)
 	{
 		LOG(error) << "invalid GKeyID";
 		return;
@@ -60,6 +64,7 @@ void GKeysEventManager::runEvent(
 		const mBank_type & bank = GKeysBanks.at(bankID);
 		try
 		{
+			using LIBShared::getGKeyName;
 			const GKeysEvent & event = bank.at(keyID);
 			GKLog4(trace, "MBank: ", bankID, "GKey: ", getGKeyName(keyID))
 
@@ -110,7 +115,7 @@ void GKeysEventManager::setMacro(
 {
 	GK_LOG_FUNC
 
-	if(keyID == GKeyID_INV)
+	if(keyID == GKeysID::GKEY_INVALID)
 	{
 		LOG(error) << "invalid GKeyID";
 		return;
@@ -122,14 +127,14 @@ void GKeysEventManager::setMacro(
 }
 
 /* return true if macro was not empty and has been cleared */
-const bool GKeysEventManager::clearMacro(
+bool GKeysEventManager::clearMacro(
 	banksMap_type & GKeysBanks,
 	const MKeysID bankID,
 	const GKeysID keyID)
 {
 	GK_LOG_FUNC
 
-	if(keyID == GKeyID_INV)
+	if(keyID == GKeysID::GKEY_INVALID)
 	{
 		LOG(error) << "invalid GKeyID";
 		throw GLogiKExcept("clear macro failed");
@@ -144,6 +149,7 @@ const bool GKeysEventManager::clearMacro(
 		{
 			if( ! event.getMacro().empty() )
 			{
+				using LIBShared::getGKeyName;
 				LOG(info) << "MBank: " << bankID
 					<< " - GKey: " << getGKeyName(keyID)
 					<< " - clearing macro";
@@ -176,7 +182,7 @@ void GKeysEventManager::setMacro(
 {
 	GK_LOG_FUNC
 
-	if(keyID == GKeyID_INV)
+	if(keyID == GKeysID::GKEY_INVALID)
 	{
 		LOG(error) << "invalid GKeyID";
 		throw GLogiKExcept("set macro failed");
@@ -188,6 +194,7 @@ void GKeysEventManager::setMacro(
 
 		try
 		{
+			using LIBShared::getGKeyName;
 			LOG(info) << "MBank: " << bankID
 				<< " - GKey: " << getGKeyName(keyID)
 				<< " - Macro Size: " << macro.size()
@@ -218,16 +225,72 @@ void GKeysEventManager::spawnProcess(const std::string & command)
 {
 	GK_LOG_FUNC
 
-	std::string exe;
+	if( command.empty() )
+	{
+		LOG(warning) << "empty command line";
+		return;
+	}
+
 	std::vector<std::string> args;
+	std::string exe;
+
+	// lambda
+	auto parse_command_line = [&command, &args] () -> void
 	{
 		GKLog2(trace, "user command: ", command)
-		std::istringstream tmpstream(command);
-		std::string tmpstring;
-		std::getline(tmpstream, exe, ' ');
-		while(std::getline(tmpstream, tmpstring, ' '))
-			args.push_back(tmpstring);
-	}
+
+		const std::string space(" ");
+		const std::string quote("\"");
+		std::string arg;
+		bool substring = false;
+
+		for(auto it = command.begin(); it != command.end(); ++it)
+		{
+			const std::string c(1, *it);
+
+			if(!substring and (c == space))
+			{
+				if(arg.empty())
+				{
+					GKLog(trace, "skipping space")
+					continue;
+				}
+
+				args.push_back(arg);
+				arg.clear();
+				continue;
+			}
+
+			if(c == quote)
+				substring = !substring;
+
+			arg += c;
+		}
+
+		if(substring)
+		{
+			LOG(warning) << "unclosed substring (missing «\"»)";
+		}
+
+		if(! arg.empty())
+		{
+			GKLog(trace, "appending last argument")
+			args.push_back(arg);
+		}
+
+#if DEBUGGING_ON
+		if(GKLogging::GKDebug)
+			for( const auto & a : args )
+			{
+				LOG(trace) << "argument: " << a;
+			}
+#endif
+	};
+
+	parse_command_line();
+
+	exe = args[0];
+	args.erase(args.begin());
 
 	process::runCommand(exe, args);
 }

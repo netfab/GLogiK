@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,19 +19,16 @@
  *
  */
 
-
 #include <cerrno>
 #include <cstring>
-#include <cstdint>
-#include <unistd.h>
-
-#include <set>
-#include <sstream>
+#include <sys/types.h> // ssize_t
+#include <unistd.h>    // read
 
 #include <sys/inotify.h>
 
-#include <config.h>
-
+#include <set>
+#include <sstream>
+#include <utility> // std::pair
 
 #define UTILS_COMPILATION 1
 
@@ -79,7 +76,7 @@ FSNotify::~FSNotify()
 }
 
 /* make sure path is readable before calling this one */
-const int FSNotify::addNotifyDirectoryWatch(
+int FSNotify::addNotifyDirectoryWatch(
 	const std::string & path,
 	const bool checkIfAlreadyWatched)
 {
@@ -97,7 +94,7 @@ const int FSNotify::addNotifyDirectoryWatch(
 		}
 	}
 
-	uint32_t mask = IN_CLOSE_WRITE | IN_DELETE_SELF | IN_MOVE_SELF | IN_ONLYDIR;
+	std::uint32_t mask = IN_CLOSE_WRITE | IN_DELETE_SELF | IN_MOVE_SELF | IN_ONLYDIR;
 	return this->addNotifyWatch(path, mask);
 }
 
@@ -112,7 +109,8 @@ void FSNotify::removeNotifyWatch(const int wd) noexcept
 	}
 
 	const int & fd = _inotifyQueueFD;
-	auto findDescriptor = [&fd, &wd] (auto & item) -> const bool
+	// lambda
+	auto find_descriptor = [&fd, &wd] (auto & item) -> const bool
 	{
 		WatchedObject & watched = item.second;
 
@@ -137,10 +135,10 @@ void FSNotify::removeNotifyWatch(const int wd) noexcept
 		return false;
 	};
 
-	erase_if(_watchedDescriptorsMap, findDescriptor);
+	erase_if(_watchedDescriptorsMap, find_descriptor);
 }
 
-const int FSNotify::getNotifyQueueDescriptor(void) const
+int FSNotify::getNotifyQueueDescriptor() const
 {
 	return _inotifyQueueFD;
 }
@@ -255,7 +253,7 @@ void FSNotify::readNotifyEvents(DevicesFilesMap_type & filesMap)
  * --- --- --- --- --- --- --- --- --- --- --- --- --- --- --- ---
  */
 
-const int FSNotify::addNotifyWatch(const std::string & path, const uint32_t & mask)
+int FSNotify::addNotifyWatch(const std::string & path, const std::uint32_t mask)
 {
 	GK_LOG_FUNC
 

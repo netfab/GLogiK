@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,10 +19,10 @@
  *
  */
 
-#ifndef SRC_BIN_SERVICE_GKEYS_EVENT_MANAGER_HPP_
-#define SRC_BIN_SERVICE_GKEYS_EVENT_MANAGER_HPP_
+#pragma once
 
-#include "lib/shared/GKeysBanksCapability.hpp"
+#include <string>
+
 #include "lib/shared/GKeysMacro.hpp"
 #include "virtualKeyboard.hpp"
 
@@ -33,29 +33,32 @@ namespace GLogiK
 {
 
 class GKeysEventManager
-	:	private GKeysMacro
+	:	private LIBShared::GKeysMacro
 {
+	private:
+		using macro_type = GLogiK::macro_type;
+
 	public:
-		GKeysEventManager(void);
-		~GKeysEventManager(void);
+		GKeysEventManager();
+		~GKeysEventManager();
 
 		void runEvent(
 			const banksMap_type & GKeysBanks,
-			const MKeysID bankID,
-			const GKeysID keyID
+			MKeysID bankID,
+			GKeysID keyID
 		);
 
 		void setMacro(
 			banksMap_type & GKeysBanks,
 			macro_type macro,
-			const MKeysID bankID,
-			const GKeysID keyID
+			MKeysID bankID,
+			GKeysID keyID
 		);
 
-		const bool clearMacro(
+		bool clearMacro(
 			banksMap_type & GKeysBanks,
-			const MKeysID bankID,
-			const GKeysID keyID
+			MKeysID bankID,
+			GKeysID keyID
 		);
 
 	protected:
@@ -65,8 +68,8 @@ class GKeysEventManager
 
 		void setMacro(
 			banksMap_type & GKeysBanks,
-			const MKeysID bankID,
-			const GKeysID keyID,
+			MKeysID bankID,
+			GKeysID keyID,
 			const macro_type & macro
 		);
 
@@ -74,5 +77,3 @@ class GKeysEventManager
 };
 
 } // namespace GLogiK
-
-#endif

@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,18 +19,20 @@
  *
  */
 
-#ifndef SRC_BIN_GUI_QT_BACKLIGHT_COLOR_TAB_HPP_
-#define SRC_BIN_GUI_QT_BACKLIGHT_COLOR_TAB_HPP_
+#pragma once
+
+#include <string>
 
 #include <QColor>
-#include <QLabel>
 #include <QString>
-#include <QPushButton>
-#include <QColorDialog>
 
+#include "lib/dbus/GKDBus.hpp"
 #include "lib/shared/deviceProperties.hpp"
 
 #include "Tab.hpp"
+
+class QLabel;
+class QColorDialog;
 
 namespace GLogiK
 {
@@ -38,21 +40,25 @@ namespace GLogiK
 class BacklightColorTab
 	:	public Tab
 {
+	private:
+		using DeviceProperties = LIBShared::DeviceProperties;
+		using GKDBus = GKDBUS::GKDBus;
+
 	public:
 		BacklightColorTab(
-			NSGKDBus::GKDBus* pDBus,
+			GKDBus* pDBus,
 			const QString & name
 		);
 		~BacklightColorTab();
 
-		void buildTab(void);
+		void buildTab();
 		void updateTab(
 			const DeviceProperties & device,
 			const std::string & devID
 		);
 
-		const QColor & getAndSetNewColor(void);
-		void disableApplyButton(void);
+		const QColor & getAndSetNewColor();
+		void disableApplyButton();
 
 	private:
 		BacklightColorTab() = delete;
@@ -65,11 +71,9 @@ class BacklightColorTab
 
 		QColorDialog* _colorDialog;
 
-		const QString getBlackBorderedStyleSheetColor(const QColor & color) const;
+		QString getBlackBorderedStyleSheetColor(const QColor & color) const;
 		void setCurrentColorLabel(const QColor & color);
 		void setNewColorLabel(const QColor & color);
 };
 
 } // namespace GLogiK
-
-#endif

@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,6 +19,8 @@
  *
  */
 
+#include <cstddef> // std::size_t
+
 #include <algorithm>
 
 #define UTILS_COMPILATION 1
@@ -31,24 +33,13 @@
 namespace NSGKUtils
 {
 
-const std::vector<char> RandomGenerator::defaultCharset =
+RandomGenerator::RandomGenerator()
+	:	_rng(std::random_device{}())
 {
-	'0','1','2','3','4','5','6','7','8','9',
-	'a','b','c','d','e','f','g','h','i','j',
-	'k','l','m','n','o','p','q','r','s','t',
-	'u','v','w','x','y','z'
-};
+	if(RandomGenerator::defaultCharset.empty())
+		throw GLogiKExcept("RandomGenerator : charset array is empty !");
 
-RandomGenerator::RandomGenerator(const std::vector<char> & charset)
-	: _rng(std::random_device{}())
-{
-	const std::size_t size = charset.size();
-
-	if( size < 1 )
-		throw GLogiKExcept("RandomGenerator : charset vector is empty !");
-
-	_charset = charset;
-	std::uniform_int_distribution<> dist(0, size-1);
+	std::uniform_int_distribution<std::size_t> dist(0, RandomGenerator::defaultCharset.size()-1);
 	_dist = dist;
 }
 
@@ -56,14 +47,18 @@ RandomGenerator::~RandomGenerator()
 {
 }
 
-const std::string RandomGenerator::getString(std::size_t length)
+std::string RandomGenerator::getString(const std::size_t length)
 {
 	std::string ret(length,0);
-	auto & c = _charset;
-	auto & d = _dist;
-	auto & r = _rng;
-	auto randChar = [ c, &d, &r ](){ return c[d(r)]; };
+
+	// lambda
+	auto randChar = [this]()
+	{
+		return RandomGenerator::defaultCharset[_dist(_rng)];
+	};
+
 	std::generate_n(ret.begin(), length, randChar);
+
 	return ret;
 }
 

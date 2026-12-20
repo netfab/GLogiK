@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,14 +19,13 @@
  *
  */
 
-#include <unistd.h>
+#include <cstddef>
 
 #include <new>
 #include <sstream>
-#include <iostream>
 #include <stdexcept>
 #include <string>
-#include <thread>
+#include <utility>
 
 #include <poll.h>
 #include <libudev.h>
@@ -35,26 +34,34 @@
 #include "lib/shared/glogik.hpp"
 
 #include "devicesManager.hpp"
+#include "LCD/pluginsManager.hpp"
+#include "detail.hpp"
 
-#include "daemonControl.hpp"
-#include "logitechG510.hpp"
+#include "daemonStatus.hpp"
+#include "Vendor/Logitech/G510/G510.hpp"
 
-#include "devicesManager.hpp"
+#if HAVE_LIBUSB
+#include "USB/API/libusb.hpp"
+#elif HAVE_HIDAPI
+#include "USB/API/hidapi.hpp"
+#endif
 
-#if GKLIBUSB
-#include "libusb.hpp"
-#elif GKHIDAPI
-#include "hidapi.hpp"
+#include "USB/Device/USBDeviceID.hpp"
+#include "USB/Keyboard/KeyboardDriver.hpp"
+
+#if HAVE_GKDBUS
+#include "lib/dbus/GKDBus.hpp"
+#include "Clients/clientsSignals.hpp"
 #endif
 
 #include "include/enums.hpp"
 
-namespace GLogiK
+namespace Managers::Devices
 {
 
 using namespace NSGKUtils;
 
-#if GKDBUS
+#if HAVE_GKDBUS
 DevicesManager::DevicesManager()
 	:	_unknown("unknown"),
 		_pDBus(nullptr),
@@ -88,7 +95,7 @@ DevicesManager::~DevicesManager()
 	GKLog(trace, "exiting devices manager")
 }
 
-const std::string DevicesManager::getLibudevVersion(void)
+std::string DevicesManager::getLibudevVersion()
 {
 	GK_LOG_FUNC
 
@@ -105,7 +112,7 @@ const std::string DevicesManager::getLibudevVersion(void)
 	}
 	catch ( const GLogiKExcept & e )
 	{
-		GKSysLogError("exception catched while trying to run udevadm process");
+		GKSysLogError("exception caught while trying to run udevadm process");
 		GKSysLogError( e.what() );
 	}
 
@@ -123,25 +130,25 @@ const std::string DevicesManager::getLibudevVersion(void)
 	return ret;
 }
 
-#if GKDBUS
-void DevicesManager::setDBus(NSGKDBus::GKDBus* pDBus)
+#if HAVE_GKDBUS
+void DevicesManager::setDBus(GKDBus* pDBus)
 {
 	_pDBus = pDBus;
 }
 
-void DevicesManager::setNumClients(uint8_t num)
+void DevicesManager::setNumClients(const std::size_t num)
 {
 	_numClients = num;
 }
 
-void DevicesManager::checkDBusMessages(void) noexcept
+void DevicesManager::checkDBusMessages() noexcept
 {
 	_pDBus->checkForMessages();
 }
 
 #endif
 
-/* exceptions are catched within the function body */
+/* exceptions are caught within the function body */
 void DevicesManager::initializeDevices(
 	const USBDeviceIDContainer_type & detectedDevices,
 	const bool openDevices) noexcept
@@ -152,11 +159,9 @@ void DevicesManager::initializeDevices(
 
 	std::vector<std::string> initializedDevices;
 
-	for(const auto & devicePair : detectedDevices)
+	//  const auto & [std::string, USBDeviceID]
+	for(const auto & [devID, device] : detectedDevices)
 	{
-		const auto & devID = devicePair.first;
-		const auto & device = devicePair.second;
-
 		if(_startedDevices.count(devID) == 1)
 		{
 #if DEBUGGING_ON
@@ -226,22 +231,22 @@ void DevicesManager::initializeDevices(
 		} // for : _drivers
 	} // for : detectedDevices
 
-#if GKDBUS
+#if HAVE_GKDBUS
 	if( initializedDevices.size() > 0 )
 	{
-		std::string signal(GK_DBUS_SERVICE_SIGNAL_DEVICES_STOPPED);
+		std::string signal(LIBShared::GK_DBUS_SERVICE_SIGNAL_DEVICES_STOPPED);
 		if(openDevices)
-			signal = GK_DBUS_SERVICE_SIGNAL_DEVICES_STARTED;
+			signal = LIBShared::GK_DBUS_SERVICE_SIGNAL_DEVICES_STARTED;
 
 		/* inform clients */
-		this->sendStatusSignalArrayToClients(_numClients, _pDBus, signal, initializedDevices);
+		DBus::Signals::sendStatusSignalArrayToClients(_numClients, _pDBus, signal, initializedDevices);
 	}
 #endif
 
 	GKLog2(info, "device(s) initialized: ", initializedDevices.size())
 }
 
-const bool DevicesManager::startDevice(const std::string & devID)
+bool DevicesManager::startDevice(const std::string & devID)
 {
 	GK_LOG_FUNC
 
@@ -288,7 +293,7 @@ const bool DevicesManager::startDevice(const std::string & devID)
 	return false;
 }
 
-const bool DevicesManager::stopDevice(
+bool DevicesManager::stopDevice(
 	const std::string & devID,
 	const bool skipUSBRequests) noexcept
 {
@@ -331,13 +336,13 @@ const bool DevicesManager::stopDevice(
 	return false;
 }
 
-void DevicesManager::startSleepingDevices(void)
+void DevicesManager::startSleepingDevices()
 {
 	GK_LOG_FUNC
 
 	GKLog(trace, "starting sleeping devices")
 
-#if GKDBUS
+#if HAVE_GKDBUS
 	std::vector<std::string> toSend;
 #endif
 
@@ -349,30 +354,33 @@ void DevicesManager::startSleepingDevices(void)
 			buffer << devID << " failed to start device";
 			GKSysLogWarning(buffer.str());
 		}
-#if GKDBUS
+#if HAVE_GKDBUS
 		else
 			toSend.push_back(devID);
 #endif
 	}
 
-#if GKDBUS
+#if HAVE_GKDBUS
 	if( toSend.size() > 0 )
 	{
 		/* inform clients */
-		this->sendStatusSignalArrayToClients(_numClients, _pDBus, GK_DBUS_SERVICE_SIGNAL_DEVICES_STARTED, toSend);
+		DBus::Signals::sendStatusSignalArrayToClients(
+			_numClients, _pDBus,
+			LIBShared::GK_DBUS_SERVICE_SIGNAL_DEVICES_STARTED, toSend
+		);
 	}
 #endif
 
 	_sleepingDevices.clear();
 }
 
-void DevicesManager::stopInitializedDevices(void)
+void DevicesManager::stopInitializedDevices()
 {
 	GK_LOG_FUNC
 
 	GKLog(trace, "stopping initialized devices")
 
-#if GKDBUS
+#if HAVE_GKDBUS
 	std::vector<std::string> toSend;
 #endif
 
@@ -390,30 +398,33 @@ void DevicesManager::stopInitializedDevices(void)
 			buffer << devID << " failed to stop device";
 			GKSysLogWarning(buffer.str());
 		}
-#if GKDBUS
+#if HAVE_GKDBUS
 		else
 			toSend.push_back(devID);
 #endif
 	}
 
-#if GKDBUS
+#if HAVE_GKDBUS
 	if( toSend.size() > 0 )
 	{
 		/* inform clients */
-		this->sendStatusSignalArrayToClients(_numClients, _pDBus, GK_DBUS_SERVICE_SIGNAL_DEVICES_STOPPED, toSend);
+		DBus::Signals::sendStatusSignalArrayToClients(
+			_numClients, _pDBus,
+			LIBShared::GK_DBUS_SERVICE_SIGNAL_DEVICES_STOPPED, toSend
+		);
 	}
 #endif
 
 	_startedDevices.clear();
 }
 
-void DevicesManager::checkInitializedDevicesThreadsStatus(void) noexcept
+void DevicesManager::checkInitializedDevicesThreadsStatus() noexcept
 {
 	GK_LOG_FUNC
 
 	//GKLog(trace, "checking initialized devices threads status")
 
-#if GKDBUS
+#if HAVE_GKDBUS
 	std::vector<std::string> toSend;
 #endif
 
@@ -436,7 +447,7 @@ void DevicesManager::checkInitializedDevicesThreadsStatus(void) noexcept
 					GKSysLogWarning("You will get libusb warnings/errors if you do this.");
 
 					this->stopDevice(devID, true);
-#if GKDBUS
+#if HAVE_GKDBUS
 					toSend.push_back(devID);
 #endif
 				}
@@ -444,11 +455,14 @@ void DevicesManager::checkInitializedDevicesThreadsStatus(void) noexcept
 		}
 	}
 
-#if GKDBUS
+#if HAVE_GKDBUS
 	if( toSend.size() > 0 )
 	{
 		/* inform clients */
-		this->sendStatusSignalArrayToClients(_numClients, _pDBus, GK_DBUS_SERVICE_SIGNAL_DEVICES_STOPPED, toSend);
+		DBus::Signals::sendStatusSignalArrayToClients(
+			_numClients, _pDBus,
+			LIBShared::GK_DBUS_SERVICE_SIGNAL_DEVICES_STOPPED, toSend
+		);
 	}
 #endif
 }
@@ -460,7 +474,7 @@ void DevicesManager::checkForUnpluggedDevices(
 
 	GKLog(trace, "checking for unplugged devices")
 
-#if GKDBUS
+#if HAVE_GKDBUS
 	std::vector<std::string> toSend;
 #endif
 
@@ -492,7 +506,7 @@ void DevicesManager::checkForUnpluggedDevices(
 				const auto & device = _stoppedDevices.at(devID);
 				_unpluggedDevices[devID] = device;
 				_stoppedDevices.erase(devID);
-#if GKDBUS
+#if HAVE_GKDBUS
 				toSend.push_back(devID);
 #endif
 			}
@@ -520,7 +534,7 @@ void DevicesManager::checkForUnpluggedDevices(
 			const auto & device = _stoppedDevices.at(devID);
 			_unpluggedDevices[devID] = device;
 			_stoppedDevices.erase(devID);
-#if GKDBUS
+#if HAVE_GKDBUS
 			toSend.push_back(devID);
 #endif
 		}
@@ -533,13 +547,16 @@ void DevicesManager::checkForUnpluggedDevices(
 	}
 	toClean.clear();
 
-#if GKDBUS
+#if HAVE_GKDBUS
 	GKLog2(trace, "number of unplugged devices : ", toSend.size())
 
 	if(toSend.size() > 0)
 	{
 		/* inform clients */
-		this->sendStatusSignalArrayToClients(_numClients, _pDBus, GK_DBUS_SERVICE_SIGNAL_DEVICES_UNPLUGGED, toSend);
+		DBus::Signals::sendStatusSignalArrayToClients(
+			_numClients, _pDBus,
+			LIBShared::GK_DBUS_SERVICE_SIGNAL_DEVICES_UNPLUGGED, toSend
+		);
 	}
 #endif
 
@@ -648,13 +665,14 @@ void DevicesManager::searchSupportedDevices(
 			//udevDeviceProperties(dev, devss);
 #endif
 
-			auto getPropertyValue = [&dev] (const char * const key) -> const std::string
+			// lambda
+			auto get_property_value = [&dev] (const char * const key) -> const std::string
 			{
 				return toString( udev_device_get_property_value(dev, key) );
 			};
 
-			const std::string vendorID( getPropertyValue("ID_VENDOR_ID") );
-			const std::string productID( getPropertyValue("ID_MODEL_ID") );
+			const std::string vendorID( get_property_value("ID_VENDOR_ID") );
+			const std::string productID( get_property_value("ID_MODEL_ID") );
 			if( vendorID.empty() or productID.empty() )
 			{
 				udev_device_unref(dev);
@@ -677,35 +695,32 @@ void DevicesManager::searchSupportedDevices(
 							}
 
 #if DEBUGGING_ON
-							udevDeviceProperties(dev, devss);
+							if(GKLogging::GKVerbose)
+								udevDeviceProperties(dev, devss);
 #endif
 
-							//const std::string vendor( getPropertyValue("ID_VENDOR") );
-							//const std::string model( getPropertyValue("ID_MODEL") );
-							const std::string serial( getPropertyValue("ID_SERIAL") );
-							const std::string usec( getPropertyValue("USEC_INITIALIZED") );
+							//const std::string vendor( get_property_value("ID_VENDOR") );
+							//const std::string model( get_property_value("ID_MODEL") );
+							const std::string serial( get_property_value("ID_SERIAL") );
+							const std::string usec( get_property_value("USEC_INITIALIZED") );
 
-							uint8_t bus, num = 0;
+							std::uint8_t bus, num = 0;
 
 							try
 							{
-								bus = std::stoi( getPropertyValue("BUSNUM") );
-								num = std::stoi( getPropertyValue("DEVNUM") );
+								bus = toUInt8( get_property_value("BUSNUM") );
+								num = toUInt8( get_property_value("DEVNUM") );
 							}
-							catch (const std::invalid_argument& ia)
+							catch ( const GLogiKExcept & e )
 							{
 								udev_device_unref(dev);
-								throw GLogiKExcept("stoi invalid argument");
-							}
-							catch (const std::out_of_range& oor)
-							{
-								udev_device_unref(dev);
-								throw GLogiKExcept("stoi out of range");
+								GKSysLogWarning("bus or num cast problem");
+								throw;
 							}
 
 							const std::string devID( USBDeviceID::getDeviceID(bus, num) );
 
-							const std::string devpath( getPropertyValue("DEVPATH") );
+							const std::string devpath( get_property_value("DEVPATH") );
 							if( devpath.empty() )
 							{
 								GKLog(trace, "filtering empty devpath event")
@@ -765,7 +780,7 @@ void DevicesManager::searchSupportedDevices(
 	GKLog2(trace, "number of found device(s) : ", detectedDevices.size())
 }
 
-const std::vector<std::string> DevicesManager::getStartedDevices(void) const
+std::vector<std::string> DevicesManager::getStartedDevices() const
 {
 	std::vector<std::string> ret;
 
@@ -775,7 +790,7 @@ const std::vector<std::string> DevicesManager::getStartedDevices(void) const
 	return ret;
 }
 
-const std::vector<std::string> DevicesManager::getStoppedDevices(void) const
+std::vector<std::string> DevicesManager::getStoppedDevices() const
 {
 	std::vector<std::string> ret;
 
@@ -803,14 +818,14 @@ const std::string & DevicesManager::getDeviceVendor(const std::string & devID) c
 		}
 		catch (const std::out_of_range& oor)
 		{
-			GKSysLogError(CONST_STRING_UNKNOWN_DEVICE, devID);
+			GKSysLogError(GLogiK::Daemon::detail::UNKNOWN_DEVICE, devID);
 		}
 	}
 
 	return _unknown;
 }
 
-const uint64_t DevicesManager::getDeviceCapabilities(const std::string & devID) const
+std::uint64_t DevicesManager::getDeviceCapabilities(const std::string & devID) const
 {
 	GK_LOG_FUNC
 
@@ -828,7 +843,7 @@ const uint64_t DevicesManager::getDeviceCapabilities(const std::string & devID) 
 		}
 		catch (const std::out_of_range& oor)
 		{
-			GKSysLogError(CONST_STRING_UNKNOWN_DEVICE, devID);
+			GKSysLogError(GLogiK::Daemon::detail::UNKNOWN_DEVICE, devID);
 		}
 	}
 
@@ -853,7 +868,7 @@ const std::string & DevicesManager::getDeviceProduct(const std::string & devID) 
 		}
 		catch (const std::out_of_range& oor)
 		{
-			GKSysLogError(CONST_STRING_UNKNOWN_DEVICE, devID);
+			GKSysLogError(GLogiK::Daemon::detail::UNKNOWN_DEVICE, devID);
 		}
 	}
 
@@ -878,15 +893,15 @@ const std::string & DevicesManager::getDeviceName(const std::string & devID) con
 		}
 		catch (const std::out_of_range& oor)
 		{
-			GKSysLogError(CONST_STRING_UNKNOWN_DEVICE, devID);
+			GKSysLogError(GLogiK::Daemon::detail::UNKNOWN_DEVICE, devID);
 		}
 	}
 
 	return _unknown;
 }
 
-const LCDPPArray_type & DevicesManager::getDeviceLCDPluginsProperties(
-	const std::string & devID) const
+auto DevicesManager::getDeviceLCDPluginsProperties(const std::string & devID) const
+	-> const LCDPPArray_type &
 {
 	GK_LOG_FUNC
 
@@ -912,14 +927,14 @@ const LCDPPArray_type & DevicesManager::getDeviceLCDPluginsProperties(
 		}
 		catch (const std::out_of_range& oor)
 		{
-			GKSysLogError(CONST_STRING_UNKNOWN_DEVICE, devID);
+			GKSysLogError(GLogiK::Daemon::detail::UNKNOWN_DEVICE, devID);
 		}
 	}
 
-	return LCDScreenPluginsManager::_LCDPluginsPropertiesEmptyArray;
+	return Managers::LCDPlugins::LCDPluginsManager::_LCDPluginsPropertiesEmptyArray;
 }
 
-const std::string DevicesManager::getDeviceStatus(const std::string & devID) const
+std::string DevicesManager::getDeviceStatus(const std::string & devID) const
 {
 	std::string ret(_unknown);
 	if(_startedDevices.count(devID) == 1)
@@ -933,10 +948,10 @@ const std::string DevicesManager::getDeviceStatus(const std::string & devID) con
 
 void DevicesManager::setDeviceActiveConfiguration(
 	const std::string & devID,
-	const uint8_t r,
-	const uint8_t g,
-	const uint8_t b,
-	const uint64_t LCDPluginsMask1)
+	const std::uint8_t r,
+	const std::uint8_t g,
+	const std::uint8_t b,
+	const std::uint64_t LCDPluginsMask1)
 {
 	GK_LOG_FUNC
 
@@ -956,11 +971,12 @@ void DevicesManager::setDeviceActiveConfiguration(
 	}
 	catch (const std::out_of_range& oor)
 	{
-		GKSysLogError(CONST_STRING_UNKNOWN_DEVICE, devID);
+		GKSysLogError(GLogiK::Daemon::detail::UNKNOWN_DEVICE, devID);
 	}
 }
 
-const MKeysIDArray_type DevicesManager::getDeviceMKeysIDArray(const std::string & devID) const
+auto DevicesManager::getDeviceMKeysIDArray(const std::string & devID) const
+	-> MKeysIDArray_type
 {
 	GK_LOG_FUNC
 
@@ -969,7 +985,7 @@ const MKeysIDArray_type DevicesManager::getDeviceMKeysIDArray(const std::string 
 		const auto & device = _startedDevices.at(devID);
 		GKLog2(trace, devID, " device is started")
 
-		if( KeyboardDriver::checkDeviceCapability(device, Caps::GK_MACROS_KEYS) )
+		if( KeyboardDriver::checkDeviceCapability(device, GLogiK::Caps::GK_MACROS_KEYS) )
 			for(const auto & driver : _drivers)
 				if( device.getDriverID() == driver->getDriverID() )
 					return driver->getMKeysIDArray();
@@ -981,14 +997,14 @@ const MKeysIDArray_type DevicesManager::getDeviceMKeysIDArray(const std::string 
 			const auto & device = _stoppedDevices.at(devID);
 			GKLog2(trace, devID, " device is stopped")
 
-			if( KeyboardDriver::checkDeviceCapability(device, Caps::GK_MACROS_KEYS) )
+			if( KeyboardDriver::checkDeviceCapability(device, GLogiK::Caps::GK_MACROS_KEYS) )
 				for(const auto & driver : _drivers)
 					if( device.getDriverID() == driver->getDriverID() )
 						return driver->getMKeysIDArray();
 		}
 		catch (const std::out_of_range& oor)
 		{
-			GKSysLogError(CONST_STRING_UNKNOWN_DEVICE, devID);
+			GKSysLogError(GLogiK::Daemon::detail::UNKNOWN_DEVICE, devID);
 		}
 	}
 
@@ -996,7 +1012,8 @@ const MKeysIDArray_type DevicesManager::getDeviceMKeysIDArray(const std::string 
 	return ret;
 }
 
-const GKeysIDArray_type DevicesManager::getDeviceGKeysIDArray(const std::string & devID) const
+auto DevicesManager::getDeviceGKeysIDArray(const std::string & devID) const
+	-> GKeysIDArray_type
 {
 	GK_LOG_FUNC
 
@@ -1005,7 +1022,7 @@ const GKeysIDArray_type DevicesManager::getDeviceGKeysIDArray(const std::string 
 		const auto & device = _startedDevices.at(devID);
 		GKLog2(trace, devID, " device is started")
 
-		if( KeyboardDriver::checkDeviceCapability(device, Caps::GK_MACROS_KEYS) )
+		if( KeyboardDriver::checkDeviceCapability(device, GLogiK::Caps::GK_MACROS_KEYS) )
 			for(const auto & driver : _drivers)
 				if( device.getDriverID() == driver->getDriverID() )
 					return driver->getGKeysIDArray();
@@ -1017,14 +1034,14 @@ const GKeysIDArray_type DevicesManager::getDeviceGKeysIDArray(const std::string 
 			const auto & device = _stoppedDevices.at(devID);
 			GKLog2(trace, devID, " device is stopped")
 
-			if( KeyboardDriver::checkDeviceCapability(device, Caps::GK_MACROS_KEYS) )
+			if( KeyboardDriver::checkDeviceCapability(device, GLogiK::Caps::GK_MACROS_KEYS) )
 				for(const auto & driver : _drivers)
 					if( device.getDriverID() == driver->getDriverID() )
 						return driver->getGKeysIDArray();
 		}
 		catch (const std::out_of_range& oor)
 		{
-			GKSysLogError(CONST_STRING_UNKNOWN_DEVICE, devID);
+			GKSysLogError(GLogiK::Daemon::detail::UNKNOWN_DEVICE, devID);
 		}
 	}
 
@@ -1032,15 +1049,15 @@ const GKeysIDArray_type DevicesManager::getDeviceGKeysIDArray(const std::string 
 	return ret;
 }
 
-void DevicesManager::resetDevicesStates(void)
+void DevicesManager::resetDevicesStates()
 {
 	GK_LOG_FUNC
 
 	GKLog(trace, "resetting initialized devices states")
 
-	for(const auto & devicePair : _startedDevices)
+	//  const auto & [std::string, USBDeviceID]
+	for(const auto & [devID, device] : _startedDevices)
 	{
-		const auto & device = devicePair.second;
 		for(const auto & driver : _drivers)
 			if( device.getDriverID() == driver->getDriverID() )
 				driver->resetDeviceState( device );
@@ -1049,9 +1066,9 @@ void DevicesManager::resetDevicesStates(void)
 
 /*
  *	Throws GLogiKExcept in many ways on udev related functions failures.
- *	USB library failures on devices start/stop are catched internally.
+ *	USB library failures on devices start/stop are caught internally.
  */
-void DevicesManager::startMonitoring(void)
+void DevicesManager::startMonitoring()
 {
 	GK_LOG_FUNC
 
@@ -1090,13 +1107,13 @@ void DevicesManager::startMonitoring(void)
 			try
 			{
 				KeyboardDriver* driver = nullptr;
-#if GKLIBUSB
-				driver = new LogitechG510<libusb>();
-#elif GKHIDAPI
-				driver = new LogitechG510<hidapi>();
+#if HAVE_LIBUSB
+				driver = new Logitech::LogitechG510<USB::API::libusb>();
+#elif HAVE_HIDAPI
+				driver = new Logitech::LogitechG510<USB::API::hidapi>();
 #endif
 
-#if GKDBUS
+#if HAVE_GKDBUS
 				driver->setDBus(_pDBus);
 #endif
 
@@ -1113,17 +1130,17 @@ void DevicesManager::startMonitoring(void)
 			this->searchSupportedDevices(detectedDevices, pUdev);
 			this->initializeDevices(detectedDevices, true);
 
-#if GKDBUS
+#if HAVE_GKDBUS
 			/* send signal, even if no client registered, clients could
 			 * have started before daemon */
-			this->sendSignalToClients(
-				_numClients, _pDBus, GK_DBUS_SERVICE_SIGNAL_DEAMON_IS_STARTING, true
+			DBus::Signals::sendSignalToClients(
+				_numClients, _pDBus, LIBShared::GK_DBUS_SERVICE_SIGNAL_DEAMON_IS_STARTING, true
 			);
 #endif
 
-			uint16_t c = 0;
+			std::uint16_t c = 0;
 
-			while( DaemonControl::isDaemonRunning() )
+			while( GLogiK::Daemon::DaemonStatus::isDaemonRunning() )
 			{
 				int ret = poll(fds, 1, 100);
 
@@ -1181,7 +1198,7 @@ void DevicesManager::startMonitoring(void)
 					udev_device_unref(dev);
 				}
 
-#if GKDBUS
+#if HAVE_GKDBUS
 				this->checkDBusMessages();
 #endif
 				if(c++ >= 10)
@@ -1210,4 +1227,4 @@ void DevicesManager::startMonitoring(void)
 	udev_unref(pUdev);
 }
 
-} // namespace GLogiK
+} // namespace Managers::Devices

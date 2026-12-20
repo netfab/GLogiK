@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,32 +19,31 @@
  *
  */
 
-#ifndef SRC_LIB_DBUS_MSG_GKDBUS_ARGTYPES_UINT8_HPP_
-#define SRC_LIB_DBUS_MSG_GKDBUS_ARGTYPES_UINT8_HPP_
+#pragma once
 
 #include <cstdint>
 
 #include <dbus/dbus.h>
 
-#include "TypeBase.hpp"
 #include "ArgBase.hpp"
+#include "TypeBase.hpp"
 
-namespace NSGKDBus
+namespace GKDBUS::Types
 {
 
 class TypeUInt8
 	:	virtual private TypeBase
 {
 	public:
-		void appendUInt8(const uint8_t value);
+		void appendUInt8(std::uint8_t value);
 
 	protected:
-		TypeUInt8(void) = default;
-		~TypeUInt8(void) = default;
+		TypeUInt8() = default;
+		~TypeUInt8() = default;
 
 		void appendUInt8(
 			DBusMessageIter *iter,
-			const uint8_t value
+			std::uint8_t value
 		);
 
 	private:
@@ -54,15 +53,13 @@ class ArgUInt8
 	:	virtual protected ArgBase
 {
 	public:
-		static const uint8_t getNextByteArgument(void);
+		static std::uint8_t getNextByteArgument();
 
 	protected:
-		ArgUInt8(void) = default;
-		~ArgUInt8(void) = default;
+		ArgUInt8() = default;
+		~ArgUInt8() = default;
 
 	private:
 };
 
-} // namespace NSGKDBus
-
-#endif
+} // namespace GKDBUS::Types

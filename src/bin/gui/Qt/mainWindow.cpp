@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,31 +19,48 @@
  *
  */
 
+#include "config.h"
+
 #include <csignal>
 
 #include <syslog.h>
 
+#include <algorithm>
+#include <chrono>
+#include <exception>
 #include <new>
+#include <ostream>
 #include <stdexcept>
 #include <thread>
-#include <chrono>
-#include <functional>
+#include <utility>
+#include <vector>
 
-#include <QtGlobal>
+#include <QAction>
+#include <QApplication>
+#include <QByteArray>
+#include <QColor>
+#include <QComboBox>
+#include <QCoreApplication>
+#include <QFile>
+#include <QFrame>
+#include <QIcon>
+#include <QLatin1String>
+#include <QList>
+#include <QMenu>
+#include <QMenuBar>
+#include <QMessageBox>
+#include <QMetaObject>
+#include <QObject>
+#include <QOverload>
+#include <QPushButton>
+#include <QStatusBar>
 #include <QString>
 #include <QStringList>
-#include <QtWidgets>
-#include <QFrame>
-#include <QVBoxLayout>
-#include <QComboBox>
 #include <QTabWidget>
-#include <QMenu>
-#include <QMetaObject>
-#include <QIcon>
-#include <QMessageBox>
-#include <QFile>
-
-#include <config.h>
+#include <QTimer>
+#include <QVBoxLayout>
+#include <QWidget>
+#include <Qt>
 
 #include <boost/program_options.hpp>
 
@@ -52,8 +69,17 @@
 #include "lib/utils/utils.hpp"
 
 #include "include/enums.hpp"
+#include "include/MBank.hpp"
 
 #include "AboutDialog/AboutDialog.hpp"
+
+#include "Tab.hpp"
+#include "BacklightColorTab.hpp"
+#include "DaemonAndServiceTab.hpp"
+#include "DeviceControlTab.hpp"
+#include "GKeysTab.hpp"
+#include "LCDPluginsTab.hpp"
+
 #include "mainWindow.hpp"
 
 namespace po = boost::program_options;
@@ -74,10 +100,9 @@ MainWindow::MainWindow(QWidget *parent)
 		_backlightColorTab(nullptr),
 		_LCDPluginsTab(nullptr),
 		_statusBarTimeout(3000),
-		_pid(0),
 		_ignoreNextSignal(false)
 {
-	openlog("GKcQt", LOG_PID|LOG_CONS, LOG_USER);
+	openlog(LIBShared::GLOGIK_QT_GUI_NAME, LOG_PID|LOG_CONS, LOG_USER);
 }
 
 MainWindow::~MainWindow()
@@ -95,7 +120,7 @@ MainWindow::~MainWindow()
  * --- --- --- --- --- --- --- --- --- --- --- --- --- --- ---
  */
 
-void MainWindow::handleSignal(int signum)
+void MainWindow::handleSignal(const int signum)
 {
 	GK_LOG_FUNC
 
@@ -103,7 +128,7 @@ void MainWindow::handleSignal(int signum)
 	QMetaObject::invokeMethod(qApp, "quit", Qt::QueuedConnection);
 }
 
-void MainWindow::init(const int& argc, char *argv[])
+void MainWindow::init(const int argc, char *argv[])
 {
 	GK_LOG_FUNC
 
@@ -115,9 +140,12 @@ void MainWindow::init(const int& argc, char *argv[])
 
 #if DEBUGGING_ON
 		if(GKLogging::GKDebug)
-			GKLogging::initDebugFile("GKcQt", fs::owner_read|fs::owner_write|fs::group_read);
+			GKLogging::initDebugFile(
+				LIBShared::GLOGIK_QT_GUI_NAME,
+				fs::owner_read|fs::owner_write|fs::group_read
+			);
 #endif
-		GKLogging::initConsoleLog();
+		GKLogging::initConsoleLog(LIBShared::GLOGIK_QT_GUI_NAME);
 	}
 	catch (const std::exception & e)
 	{
@@ -129,7 +157,7 @@ void MainWindow::init(const int& argc, char *argv[])
 	/* -- -- -- */
 	/* -- -- -- */
 
-	LOG(info) << "Starting GKcQt vers. " << VERSION;
+	LOG(info) << "Starting " << LIBShared::GLOGIK_QT_GUI_NAME << " vers. " << VERSION;
 
 	process::setSignalHandler(SIGINT, MainWindow::handleSignal);
 	process::setSignalHandler(SIGTERM, MainWindow::handleSignal);
@@ -137,7 +165,7 @@ void MainWindow::init(const int& argc, char *argv[])
 
 	try
 	{
-		_pDBus = new NSGKDBus::GKDBus(GLOGIK_DESKTOP_QT5_DBUS_ROOT_NODE_PATH);
+		_pDBus = new GKDBus();
 		_pDBus->init();
 	}
 	catch (const std::bad_alloc& e)
@@ -145,7 +173,7 @@ void MainWindow::init(const int& argc, char *argv[])
 		throw GLogiKBadAlloc("GKDBus bad allocation");
 	}
 
-	_pDBus->connectToSessionBus(GLOGIK_DESKTOP_QT5_DBUS_BUS_CONNECTION_NAME);
+	_pDBus->connectToSessionBus(LIBShared::GLOGIK_DESKTOP_QT_DBUS_BUS_CONNECTION_NAME);
 
 	this->statusBar();
 
@@ -155,7 +183,7 @@ void MainWindow::init(const int& argc, char *argv[])
 	/* -- -- -- */
 }
 
-void MainWindow::build(void)
+void MainWindow::build()
 {
 	GK_LOG_FUNC
 
@@ -167,10 +195,15 @@ void MainWindow::build(void)
 			QString stylepath(QT_DATA_DIR); stylepath += "/qss/stylesheet.qss";
 
 			QFile qssfile(stylepath);
-			qssfile.open(QFile::ReadOnly);
-
-			QString styleSheet = QLatin1String(qssfile.readAll());
-			qApp->setStyleSheet(styleSheet);
+			if( qssfile.open(QFile::ReadOnly) )
+			{
+				QString styleSheet = QLatin1String(qssfile.readAll()); // QByteArray
+				qApp->setStyleSheet(styleSheet);
+			}
+			else
+			{
+				LOG(warning) << "failed to open qss stylesheet";
+			}
 		}
 
 		QFrame *frame = new QFrame(this);
@@ -293,50 +326,58 @@ void MainWindow::build(void)
 	);
 	QObject::connect(
 		_backlightColorTab->getApplyButton(), &QPushButton::clicked,
-		std::bind(
-			&MainWindow::saveConfigurationFileAndUpdateInterface,
-			this,
-			TabApplyButton::TAB_BACKLIGHT
-		)
+		// lambda
+		[this]() -> void
+		{
+			this->saveConfigurationFileAndUpdateInterface(TabApplyButton::TAB_BACKLIGHT);
+		}
 	);
 	QObject::connect(
 		_LCDPluginsTab->getApplyButton(), &QPushButton::clicked,
-		std::bind(
-			&MainWindow::saveConfigurationFileAndUpdateInterface,
-			this,
-			TabApplyButton::TAB_LCD_PLUGINS
-		)
+		// lambda
+		[this]() -> void
+		{
+			this->saveConfigurationFileAndUpdateInterface(TabApplyButton::TAB_LCD_PLUGINS);
+		}
 	);
 	QObject::connect(
 		_GKeysTab->getApplyButton(), &QPushButton::clicked,
-		std::bind(
-			&MainWindow::saveConfigurationFileAndUpdateInterface,
-			this,
-			TabApplyButton::TAB_GKEYS
-		)
+		// lambda
+		[this]() -> void
+		{
+			this->saveConfigurationFileAndUpdateInterface(TabApplyButton::TAB_GKEYS);
+		}
 	);
 
 	GKLog(trace, "Qt signals connected to slots")
 
 	/* initializing GKDBus signals */
-	_pDBus->NSGKDBus::Callback<SIGv2v>::receiveSignal(
+	_pDBus->GKDBUS::Events::Callback<SIGv2v>::receiveSignal(
 		_sessionBus,
-		GLOGIK_DESKTOP_SERVICE_DBUS_BUS_CONNECTION_NAME,
-		GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_OBJECT_PATH,
-		GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_INTERFACE,
-		GK_DBUS_GUI_SIGNAL_DEVICES_UPDATED,
+		LIBShared::GLOGIK_DESKTOP_SERVICE_DBUS_BUS_CONNECTION_NAME,
+		LIBShared::GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_OBJECT_PATH,
+		LIBShared::GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_INTERFACE,
+		LIBShared::GK_DBUS_GUI_SIGNAL_DEVICES_UPDATED,
 		{},
-		std::bind(&MainWindow::resetInterface, this)
+		// lambda
+		[this]() -> void
+		{
+			this->resetInterface();
+		}
 	);
 
-	_pDBus->NSGKDBus::Callback<SIGs2v>::receiveSignal(
+	_pDBus->GKDBUS::Events::Callback<SIGs2v>::receiveSignal(
 		_sessionBus,
-		GLOGIK_DESKTOP_SERVICE_DBUS_BUS_CONNECTION_NAME,
-		GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_OBJECT_PATH,
-		GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_INTERFACE,
-		GK_DBUS_GUI_SIGNAL_DEVICE_CONFIGURATION_SAVED,
+		LIBShared::GLOGIK_DESKTOP_SERVICE_DBUS_BUS_CONNECTION_NAME,
+		LIBShared::GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_OBJECT_PATH,
+		LIBShared::GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_INTERFACE,
+		LIBShared::GK_DBUS_GUI_SIGNAL_DEVICE_CONFIGURATION_SAVED,
 		{ {"s", "device_id", "in", "device ID"}, },
-		std::bind(&MainWindow::configurationFileUpdated, this, std::placeholders::_1)
+		// lambda
+		[this](const std::string & devID) -> void
+		{
+			this->configurationFileUpdated(devID);
+		}
 	);
 
 	QObject::connect(qApp, &QCoreApplication::aboutToQuit, this, &MainWindow::aboutToQuit);
@@ -352,7 +393,7 @@ void MainWindow::build(void)
  * --- --- --- --- --- --- --- --- --- --- --- --- --- --- --- ---
  */
 
-void MainWindow::parseCommandLine(const int& argc, char *argv[])
+void MainWindow::parseCommandLine(const int argc, char *argv[])
 {
 	GK_LOG_FUNC
 
@@ -378,7 +419,7 @@ void MainWindow::parseCommandLine(const int& argc, char *argv[])
 #endif
 }
 
-void MainWindow::aboutToQuit(void)
+void MainWindow::aboutToQuit()
 {
 	GK_LOG_FUNC
 
@@ -387,17 +428,20 @@ void MainWindow::aboutToQuit(void)
 	_DBusTimer->stop();
 	QObject::disconnect(_DBusTimer, nullptr, this, nullptr);
 
-	_pDBus->removeSignalsInterface(
+	_pDBus->removeInterface(
 		_sessionBus,
-		GLOGIK_DESKTOP_SERVICE_DBUS_BUS_CONNECTION_NAME,
-		GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_OBJECT_PATH,
-		GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_INTERFACE);
+		LIBShared::GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_OBJECT_PATH,
+		LIBShared::GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_INTERFACE);
+
+	_pDBus->removeIntrospectableSignalsInterface(_sessionBus,
+		LIBShared::GLOGIK_DESKTOP_QT_SESSION_DBUS_OBJECT_PATH,
+		LIBShared::GLOGIK_DESKTOP_QT_SESSION_DBUS_INTERFACE);
 
 	_pDBus->exit();
 
 	delete _pDBus; _pDBus = nullptr;
 
-	LOG(info) << "GKcQt MainWindow process exiting, bye !";
+	LOG(info) << LIBShared::GLOGIK_QT_GUI_NAME << " MainWindow process exiting, bye !";
 }
 
 void MainWindow::configurationFileUpdated(const std::string & devID)
@@ -447,21 +491,21 @@ void MainWindow::configurationFileUpdated(const std::string & devID)
 	}
 }
 
-void MainWindow::getExecutablesDependenciesMap(void)
+void MainWindow::getExecutablesDependenciesMap()
 {
 	GK_LOG_FUNC
 
 	GKLog(trace, "getting executables dependencies map")
 
-	const std::string remoteMethod(GK_DBUS_SERVICE_METHOD_GET_EXECUTABLES_DEPENDENCIES_MAP);
+	const std::string remoteMethod(LIBShared::GK_DBUS_SERVICE_METHOD_GET_EXECUTABLES_DEPENDENCIES_MAP);
 	try
 	{
 		_pDBus->initializeRemoteMethodCall(
 			_sessionBus,
-			GLOGIK_DESKTOP_SERVICE_DBUS_BUS_CONNECTION_NAME,
-			GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_OBJECT_PATH,
-			GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_INTERFACE,
-			remoteMethod.c_str()
+			LIBShared::GLOGIK_DESKTOP_SERVICE_DBUS_BUS_CONNECTION_NAME,
+			LIBShared::GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_OBJECT_PATH,
+			LIBShared::GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_INTERFACE,
+			remoteMethod
 		);
 		_pDBus->appendStringToRemoteMethodCall("reserved");
 
@@ -472,10 +516,12 @@ void MainWindow::getExecutablesDependenciesMap(void)
 			_pDBus->waitForRemoteMethodCallReply();
 			_DepsMap = _pDBus->getNextGKDepsMapArgument();
 
+#if !defined(HAVE_SYSTRAY)
 			_DepsMap[GKBinary::GK_GUI_QT] =
 				{ /* qVersion() from <QtGlobal> */
 					{"Qt", GK_DEP_QT_VERSION_STRING, qVersion()},
 				};
+#endif
 		}
 		catch (const GLogiKExcept & e)
 		{
@@ -491,7 +537,7 @@ void MainWindow::getExecutablesDependenciesMap(void)
 	}
 }
 
-void MainWindow::aboutDialog(void)
+void MainWindow::aboutDialog()
 {
 	GK_LOG_FUNC
 
@@ -502,12 +548,15 @@ void MainWindow::aboutDialog(void)
 		about->setModal(true);
 		about->setAttribute(Qt::WA_DeleteOnClose);
 		about->setFixedSize(560, 330);
-		about->setWindowTitle("About GKcQt");
+
+		QString title("About "); title += LIBShared::GLOGIK_QT_GUI_NAME;
+		about->setWindowTitle(title);
+
 		about->open();
 	}
 	catch (const std::bad_alloc& e)
 	{
-		LOG(error) << "catched bad_alloc : " << e.what();
+		LOG(error) << "caught bad_alloc: " << e.what();
 	}
 }
 
@@ -522,7 +571,11 @@ void MainWindow::saveConfigurationFile(const TabApplyButton tab)
 		int r, g, b = 255;
 		_backlightColorTab->getAndSetNewColor().getRgb(&r, &g, &b);
 		/* setting color */
-		_openedConfigurationFile.setRGBBytes(r, g, b);
+		_openedConfigurationFile.setRGBBytes(
+				static_cast<std::uint8_t>(r),
+				static_cast<std::uint8_t>(g),
+				static_cast<std::uint8_t>(b)
+		);
 		dosave = true;
 
 		GKLog(trace, "backlight color updated")
@@ -547,6 +600,8 @@ void MainWindow::saveConfigurationFile(const TabApplyButton tab)
 		try
 		{
 			_GKeysTab->getGKeyEventParams(bankID, keyID, eventType, eventCommand);
+
+			using LIBShared::getGKeyName;
 
 			GKLog4(trace, "MBank: ", bankID, "GKey: ", getGKeyName(keyID))
 			GKLog4(
@@ -582,6 +637,7 @@ void MainWindow::saveConfigurationFile(const TabApplyButton tab)
 		/* desktop service will detect that configuration file was modified,
 		 * and will send us a signal. Ignore it. */
 		_ignoreNextSignal = true;
+		using DeviceConfigurationFile = LIBShared::DeviceConfigurationFile;
 		DeviceConfigurationFile::save(_configurationFilePath.string(), _openedConfigurationFile);
 
 		QString msg("Configuration file saved");
@@ -638,6 +694,7 @@ void MainWindow::updateInterface(int index)
 					_openedConfigurationFile.setProduct(device.getProduct());
 					_openedConfigurationFile.setName(device.getName());
 					_openedConfigurationFile.setConfigFilePath(device.getConfigFilePath());
+					using DeviceConfigurationFile = LIBShared::DeviceConfigurationFile;
 					DeviceConfigurationFile::load(
 						_configurationFilePath.string(), _openedConfigurationFile
 					);
@@ -686,7 +743,7 @@ void MainWindow::saveConfigurationFileAndUpdateInterface(const TabApplyButton ta
 	this->updateInterface( _devicesComboBox->currentIndex() );
 }
 
-void MainWindow::updateDevicesList(void)
+void MainWindow::updateDevicesList()
 {
 	GK_LOG_FUNC
 
@@ -694,15 +751,15 @@ void MainWindow::updateDevicesList(void)
 
 	_devices.clear();
 
-	const std::string remoteMethod(GK_DBUS_SERVICE_METHOD_GET_DEVICES_LIST);
+	const std::string remoteMethod(LIBShared::GK_DBUS_SERVICE_METHOD_GET_DEVICES_LIST);
 	try
 	{
 		_pDBus->initializeRemoteMethodCall(
 			_sessionBus,
-			GLOGIK_DESKTOP_SERVICE_DBUS_BUS_CONNECTION_NAME,
-			GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_OBJECT_PATH,
-			GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_INTERFACE,
-			remoteMethod.c_str()
+			LIBShared::GLOGIK_DESKTOP_SERVICE_DBUS_BUS_CONNECTION_NAME,
+			LIBShared::GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_OBJECT_PATH,
+			LIBShared::GLOGIK_DESKTOP_SERVICE_SESSION_DBUS_INTERFACE,
+			remoteMethod
 		);
 		_pDBus->appendStringToRemoteMethodCall("reserved");
 
@@ -735,7 +792,7 @@ void MainWindow::updateDevicesList(void)
 	}
 }
 
-void MainWindow::resetInterface(void)
+void MainWindow::resetInterface()
 {
 	GK_LOG_FUNC
 
@@ -762,15 +819,16 @@ void MainWindow::resetInterface(void)
 
 		{
 			QStringList items = {""}; // index 0
-			for(const auto & devicePair : _devices)
+			//  const auto & [std::string, DeviceID]
+			for(const auto & [devID, deviceID] : _devices)
 			{
-				std::string item( devicePair.first );
+				std::string item( devID );
 				item += " ";
-				item += devicePair.second.getVendor();
+				item += deviceID.getVendor();
 				item += " ";
-				item += devicePair.second.getProduct();
+				item += deviceID.getProduct();
 				item += " ";
-				item += devicePair.second.getName();
+				item += deviceID.getName();
 				std::replace( item.begin(), item.end(), '_', ' ');
 				items << item.c_str();
 			}
@@ -848,7 +906,7 @@ void MainWindow::setCurrentTab(const std::string & name)
 	}
 }
 
-void MainWindow::checkDBusMessages(void)
+void MainWindow::checkDBusMessages()
 {
 	if(_pDBus)
 		_pDBus->checkForMessages();

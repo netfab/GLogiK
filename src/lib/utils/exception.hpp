@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,8 +19,7 @@
  *
  */
 
-#ifndef SRC_LIB_UTILS_GLOGIK_EXCEPTION_HPP_
-#define SRC_LIB_UTILS_GLOGIK_EXCEPTION_HPP_
+#pragma once
 
 #if !defined (UTILS_INSIDE_UTILS_H) && !defined (UTILS_COMPILATION)
 #error "Only "utils/utils.hpp" can be included directly, this file may disappear or change contents."
@@ -38,8 +37,8 @@ class GLogiKExcept
 	public :
 		GLogiKExcept( const std::string& msg = "" );
 
-		virtual ~GLogiKExcept( void ) throw();
-		virtual const char* what( void ) const throw();
+		virtual ~GLogiKExcept() throw();
+		virtual const char* what() const throw();
 
 	protected :
 		std::string message;
@@ -51,7 +50,7 @@ class InitFailure
 	public:
 		InitFailure(const std::string& msg = "object initialization failure")
 			:	GLogiKExcept(msg) {};
-		virtual ~InitFailure( void ) throw() {};
+		virtual ~InitFailure() throw() {};
 };
 
 class EmptyContainer
@@ -60,7 +59,7 @@ class EmptyContainer
 	public:
 		EmptyContainer( const std::string& msg = "" )
 			:	GLogiKExcept(msg) {};
-		virtual ~EmptyContainer( void ) throw() {};
+		virtual ~EmptyContainer() throw() {};
 };
 
 class GKDBusRemoteCallNoReply
@@ -69,7 +68,7 @@ class GKDBusRemoteCallNoReply
 	public:
 		GKDBusRemoteCallNoReply( const std::string& msg = "" )
 			:	GLogiKExcept(msg) {};
-		virtual ~GKDBusRemoteCallNoReply( void ) throw() {};
+		virtual ~GKDBusRemoteCallNoReply() throw() {};
 };
 
 class GKDBusMessageWrongBuild
@@ -78,7 +77,7 @@ class GKDBusMessageWrongBuild
 	public:
 		GKDBusMessageWrongBuild( const std::string& msg = "" )
 			:	GLogiKExcept(msg) {};
-		virtual ~GKDBusMessageWrongBuild( void ) throw() {};
+		virtual ~GKDBusMessageWrongBuild() throw() {};
 };
 
 class GLogiKBadAlloc
@@ -87,10 +86,7 @@ class GLogiKBadAlloc
 	public:
 		GLogiKBadAlloc(const std::string & msg = "caught bad_alloc, do not like that")
 			:	GLogiKExcept(msg) {};
-		virtual ~GLogiKBadAlloc( void ) throw() {};
+		virtual ~GLogiKBadAlloc() throw() {};
 };
 
 } // namespace NSGKUtils
-
-#endif
-

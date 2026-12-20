@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,13 +19,16 @@
  *
  */
 
+#include "config.h"
+
 #include <chrono>
-#include <thread>
 #include <string>
 #include <sstream>
+#include <thread>
+#include <utility>
 
-#include <sys/types.h>
-#include <unistd.h>
+#include <sys/types.h>  // pid_t, ssize_t
+#include <unistd.h>     // chdir, read
 #include <sys/stat.h>
 
 #include <cstdio>
@@ -33,8 +36,6 @@
 #include <csignal>
 #include <cstring>
 #include <cerrno>
-
-#include <config.h>
 
 #include <boost/asio.hpp>
 #include <boost/process.hpp>
@@ -51,15 +52,22 @@
 namespace NSGKUtils
 {
 
-uint8_t process::options = 0;
+namespace chr = std::chrono;
+using steady = chr::steady_clock;
 
-const pid_t process::detach(void)
+std::map<const std::string, steady::time_point> process::lastCalls;
+const steady::duration process::threeSeconds = chr::duration<int>(3);
+const steady::duration process::oneSecond = chr::duration<int>(1);
+
+std::uint8_t process::options = 0;
+
+pid_t process::detach()
 {
 	process::options |= process::mask::PROCESS_LOG_ENTRIES;
 	return process::newPID();
 }
 
-const pid_t process::deamonize(void)
+pid_t process::deamonize()
 {	/* main process is daemonized before opening debug file --> no log entries */
 	process::options |= process::mask::PROCESS_CLOSE_DESCRIPTORS;
 	return process::newPID();
@@ -73,7 +81,7 @@ void process::logErrno(
 }
 
 void process::closeFD(
-	int fd,
+	const int fd,
 	const std::string & tracestr)
 {
 	const int ret = close(fd);
@@ -89,20 +97,21 @@ void process::closeFD(
 #endif
 }
 
-void process::notifyParentProcess(
-	int pipefd[],
+void process::notifyParentProcess_impl(
+	const int read_end,
+	const int write_end,
 	const int message)
 {
 	GK_LOG_FUNC
 
 	/* close unused read-end */
-	process::closeFD(pipefd[0], "unused read-end");
+	process::closeFD(read_end, "unused read-end");
 
 	const char byte = static_cast<const char>(message);
-	const ssize_t bytes_written = write(pipefd[1], &byte, 1);
+	const ssize_t bytes_written = write(write_end, &byte, 1);
 	const int write_errno = errno;
 
-	process::closeFD(pipefd[1], "remaining write-end");
+	process::closeFD(write_end, "remaining write-end");
 
 	if(bytes_written == -1)
 	{
@@ -118,18 +127,20 @@ void process::notifyParentProcess(
 	}
 }
 
-const int process::waitForChildNotification(int pipefd[])
+int process::waitForChildNotification_impl(
+	const int read_end,
+	const int write_end)
 {
 	GK_LOG_FUNC
 
 	/* close unused write-end */
-	process::closeFD(pipefd[1], "unused write-end");
+	process::closeFD(write_end, "unused write-end");
 
 	char buf = -1;
-	const ssize_t bytes_read = read(pipefd[0], &buf, 1);
+	const ssize_t bytes_read = read(read_end, &buf, 1);
 	const int read_errno = errno;
 
-	process::closeFD(pipefd[0], "remaining read-end");
+	process::closeFD(read_end, "remaining read-end");
 
 	if(bytes_read == -1)
 	{
@@ -140,10 +151,10 @@ const int process::waitForChildNotification(int pipefd[])
 		throw GLogiKExcept("end of file reached while trying to read pipe");
 
 	// received one byte
-	return static_cast<const int>(buf);
+	return static_cast<int>(buf);
 }
 
-void process::newSessionID(void)
+void process::newSessionID()
 {
 	GK_LOG_FUNC
 
@@ -163,11 +174,11 @@ void process::forkProcess(const bool newSessionID)
 {
 	GK_LOG_FUNC
 
-	int pipefd[2];
+	pipeArray pipefd{};
 	pid_t pid;
 
 	/* create data channel before forking */
-	if(pipe(pipefd) == -1)
+	if(pipe(pipefd.data()) == -1)
 		throw GLogiKExcept("failed to create pipe");
 
 	pid = fork();
@@ -206,7 +217,7 @@ void process::forkProcess(const bool newSessionID)
 	}
 }
 
-const pid_t process::newPID(void)
+pid_t process::newPID()
 {
 	GK_LOG_FUNC
 
@@ -216,7 +227,8 @@ const pid_t process::newPID(void)
 		GKLog(trace, "detaching process")
 	}
 #endif
-	auto clearSignalMask = [] () -> void
+	// lambda
+	auto clear_signal_mask = [] () -> void
 	{
 		sigset_t new_set;
 		if(sigemptyset(&new_set) == -1)
@@ -234,7 +246,7 @@ const pid_t process::newPID(void)
 		}
 	};
 
-	clearSignalMask();
+	clear_signal_mask();
 
 	/* ignore signals */
 	process::setSignalHandler(SIGCHLD, SIG_IGN);
@@ -284,7 +296,7 @@ const pid_t process::newPID(void)
 }
 
 void process::setSignalHandler(
-	int signum,
+	const int signum,
 	__signal_handler_t __handler)
 {
 	GK_LOG_FUNC
@@ -323,13 +335,13 @@ void process::setSignalHandler(
 	}
 }
 
-void process::resetSignalHandler(int signum)
+void process::resetSignalHandler(const int signum)
 {
 	process::setSignalHandler(signum, SIG_DFL);
 }
 
-const std::string process::getSignalHandlingDesc(
-	const int & signum,
+std::string process::getSignalHandlingDesc(
+	const int signum,
 	const std::string & desc)
 {
 	const std::string sigdesc( process::getSignalAbbrev(signum) );
@@ -371,7 +383,7 @@ void process::runCommand(
 	proc.detach();
 }
 
-const std::string process::runCommandAndGetOutput(
+std::string process::runCommandAndGetOutput(
 	const std::string & binary,
 	const std::vector<std::string> & args)
 {
@@ -430,7 +442,41 @@ const std::string process::runCommandAndGetOutput(
 	return output;
 }
 
-const std::string process::getSignalAbbrev(int signum)
+void process::runDelayedCommand(
+	const std::string & binary,
+	const std::vector<std::string> & args,
+	const std::uint16_t delay)
+{
+	const steady::time_point now = steady::now();
+	const auto & minTime = process::threeSeconds;
+
+	if(process::lastCalls.find(binary) == process::lastCalls.end())
+	{
+		/* initializing first time point */
+		const steady::time_point lastCall = now - minTime - process::oneSecond;
+		process::lastCalls.insert(std::make_pair(binary, lastCall));
+	}
+
+	LOG(info)	<< "sleeping " << delay
+				<< " milliseconds before trying to spawn " << binary;
+	std::this_thread::sleep_for(chr::milliseconds(delay));
+
+	const steady::duration timeLapse = now - process::lastCalls[binary];
+
+	if(timeLapse > minTime)
+	{
+		process::lastCalls[binary] = now;
+		process::runCommand(binary, args);
+	}
+	else
+	{
+		double nsec = static_cast<double>(timeLapse.count()) *
+			steady::period::num / steady::period::den;
+		LOG(info) << "time lapse since last call : " << nsec << " seconds - ignoring";
+	}
+}
+
+std::string process::getSignalAbbrev(const int signum)
 {
 	GK_LOG_FUNC
 

@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,7 +19,13 @@
  *
  */
 
+#include "config.h"
+
+#include <exception>
+
 #include <boost/filesystem.hpp>
+
+#include <syslog.h>
 
 #include "lib/utils/utils.hpp"
 #include "lib/shared/glogik.hpp"
@@ -33,11 +39,11 @@ namespace GLogiK
 
 using namespace NSGKUtils;
 
-InitLog::InitLog(const int& argc, char *argv[])
+InitLog::InitLog(const int argc, char *argv[])
 {
 	GK_LOG_FUNC
 
-	openlog(GLOGIKS_DESKTOP_SERVICE_NAME, LOG_PID|LOG_CONS, LOG_USER);
+	openlog(LIBShared::GLOGIK_DESKTOP_SERVICE_NAME, LOG_PID|LOG_CONS, LOG_USER);
 
 	// initialize logging
 	try
@@ -48,10 +54,13 @@ InitLog::InitLog(const int& argc, char *argv[])
 #if DEBUGGING_ON
 		if(GKLogging::GKDebug)
 		{
-			GKLogging::initDebugFile(GLOGIKS_DESKTOP_SERVICE_NAME, fs::owner_read|fs::owner_write|fs::group_read);
+			GKLogging::initDebugFile(
+				LIBShared::GLOGIK_DESKTOP_SERVICE_NAME,
+				fs::owner_read|fs::owner_write|fs::group_read
+			);
 		}
 #endif
-		GKLogging::initConsoleLog();
+		GKLogging::initConsoleLog(LIBShared::GLOGIK_DESKTOP_SERVICE_NAME);
 	}
 	catch (const std::exception & e)
 	{
@@ -60,7 +69,7 @@ InitLog::InitLog(const int& argc, char *argv[])
 	}
 }
 
-InitLog::~InitLog(void)
+InitLog::~InitLog()
 {
 	//closelog();
 }
@@ -70,7 +79,7 @@ const bool InitLog::getBooleanOption(const std::string & optstr) const
 	return (_vm.count(optstr) ? _vm[optstr].as<bool>() : false);
 }
 
-void InitLog::parseCommandLine(const int& argc, char *argv[])
+void InitLog::parseCommandLine(const int argc, char *argv[])
 {
 	GK_LOG_FUNC
 

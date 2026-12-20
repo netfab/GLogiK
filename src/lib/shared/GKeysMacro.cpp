@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,6 +19,8 @@
  *
  */
 
+#include <cstddef>
+
 #include <algorithm>
 #include <iterator>
 
@@ -26,12 +28,10 @@
 
 #include "lib/utils/utils.hpp"
 
-namespace GLogiK
+namespace LIBShared
 {
 
 using namespace NSGKUtils;
-
-const macro_type GKeysMacro::emptyMacro = {};
 
 void GKeysMacro::checkMacro(macro_type & macro)
 {
@@ -42,6 +42,7 @@ void GKeysMacro::checkMacro(macro_type & macro)
 	this->fixMacroReleaseEvents(pressedEvents, releasedEvents, macro);
 
 	//// debug code
+	//using EventValue = GLogiK::EventValue;
 	//KeyEvent e1(KEY_UNKNOWN, EventValue::EVENT_KEY_PRESS, 1);
 	//KeyEvent e2(KEY_UNKNOWN, EventValue::EVENT_KEY_RELEASE, 1);
 	//for(unsigned int i = 0; i < 12; ++i)
@@ -65,7 +66,9 @@ void GKeysMacro::fillInVectors(
 	std::vector<MacroEvent> & pressedEvents,
 	std::vector<MacroEvent> & releasedEvents)
 {
-	for(unsigned int i = 0; i != macro.size(); ++i)
+	using EventValue = GLogiK::EventValue;
+
+	for(std::size_t i = 0; i != macro.size(); ++i)
 	{
 		const auto & keyEvent = macro[i];
 		MacroEvent e(keyEvent, i);
@@ -103,7 +106,9 @@ void GKeysMacro::fixMacroReleaseEvents(
 		}
 		if( ! found )
 		{
-			LOG(warning) << "missing release event for index " << toUInt(pressed.index) << " - adding event";
+			using EventValue = GLogiK::EventValue;
+
+			LOG(warning) << "missing release event for index " << pressed.index << " - adding event";
 			KeyEvent e = pressed.key;
 			e.event = EventValue::EVENT_KEY_RELEASE;
 			e.interval = 1;
@@ -118,11 +123,13 @@ void GKeysMacro::fixMacroReleaseEvents(
 
 		std::reverse(releasedEvents.begin(), releasedEvents.end());
 
+		using difference_type = macro_type::difference_type;
+
 		for(const auto & redundant : releasedEvents)
 		{
-			GKLog2(trace, "erasing redundant release event at index : ", toUInt(redundant.index))
+			GKLog2(trace, "erasing redundant release event at index : ", redundant.index)
 
-			auto it = std::next(macro.begin(), redundant.index);
+			auto it = std::next(macro.begin(), static_cast<difference_type>(redundant.index));
 			macro.erase(it);
 		}
 	}
@@ -144,7 +151,7 @@ void GKeysMacro::fixMacroSize(
 		LOG(warning) << "pressed: " << pressedEvents.size() << " - released: " << releasedEvents.size();
 	}
 
-	std::vector<unsigned int> indexes;
+	std::vector<std::size_t> indexes;
 
 	for(const auto & pressed : pressedEvents)
 	{
@@ -167,9 +174,11 @@ void GKeysMacro::fixMacroSize(
 
 	GKLog2(trace, "indexes size : ", indexes.size())
 
+	using difference_type = macro_type::difference_type;
+
 	while( (indexes.size() > 1) and (macro.size() >= MACRO_T_MAX_SIZE) )
 	{
-		auto & index = indexes.back();
+		auto index = static_cast<difference_type>(indexes.back());
 
 		GKLog2(trace, "erasing index : ", index)
 
@@ -177,7 +186,7 @@ void GKeysMacro::fixMacroSize(
 		macro.erase(it);
 		indexes.pop_back();
 
-		index = indexes.back();
+		index = static_cast<difference_type>(indexes.back());
 
 		GKLog2(trace, "erasing index : ", index)
 
@@ -197,5 +206,4 @@ void GKeysMacro::fixMacroSize(
 
 }
 
-} // namespace GLogiK
-
+} // namespace LIBShared

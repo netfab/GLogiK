@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,8 +19,7 @@
  *
  */
 
-#ifndef SRC_LIB_UTILS_XDG_USER_DIRS_HPP_
-#define SRC_LIB_UTILS_XDG_USER_DIRS_HPP_
+#pragma once
 
 #if !defined (UTILS_INSIDE_UTILS_H) && !defined (UTILS_COMPILATION)
 #error "Only "utils/utils.hpp" can be included directly, this file may disappear or change contents."
@@ -36,15 +35,13 @@ namespace NSGKUtils
 class XDGUserDirs
 {
 	public:
-		static const fs::path getConfigurationRootDirectory(void);
+		static fs::path getConfigurationRootDirectory();
 
 	protected:
-		XDGUserDirs(void) = default;
-		~XDGUserDirs(void) = default;
+		XDGUserDirs() = default;
+		~XDGUserDirs() = default;
 
 	private:
 };
 
 } // namespace NSGKUtils
-
-#endif

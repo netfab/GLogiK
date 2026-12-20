@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,25 +19,33 @@
  *
  */
 
+#include "config.h"
+
+#include <string>
+#include <vector>
+
+#include <dbus/dbus-protocol.h> // DBUS_TYPE_* friends
 #include <dbus/dbus.h>
 
 #include "lib/utils/utils.hpp"
 
+#include "ArgBase.hpp"  // ArgBase
+
 #include "uint16.hpp"
 
-namespace NSGKDBus
+namespace GKDBUS::Types
 {
 
 using namespace NSGKUtils;
 
-void TypeUInt16::appendUInt16(const uint16_t value)
+void TypeUInt16::appendUInt16(const std::uint16_t value)
 {
 	this->appendUInt16(&_itMessage, value);
 }
 
 void TypeUInt16::appendUInt16(
 	DBusMessageIter *iter,
-	const uint16_t value)
+	const std::uint16_t value)
 {
 	GK_LOG_FUNC
 
@@ -52,14 +60,14 @@ void TypeUInt16::appendUInt16(
 #endif
 }
 
-const uint16_t ArgUInt16::getNextUInt16Argument(void)
+std::uint16_t ArgUInt16::getNextUInt16Argument()
 {
 	if( ArgBase::uint16Arguments.empty() )
 		throw EmptyContainer("missing argument : uint16");
-	const uint16_t ret = ArgBase::uint16Arguments.back();
+	const std::uint16_t ret = ArgBase::uint16Arguments.back();
 	ArgBase::uint16Arguments.pop_back();
 	return ret;
 }
 
-} // namespace NSGKDBus
+} // namespace GKDBUS::Types
 

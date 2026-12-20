@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -23,14 +23,14 @@
 
 #include "TypeBase.hpp"
 
-namespace NSGKDBus
+namespace GKDBUS::Types
 {
 
 using namespace NSGKUtils;
 
 const std::string TypeBase::appendFailure("message append failure");
 
-void TypeBase::abandon(void)
+void TypeBase::abandon()
 {
 	GK_LOG_FUNC
 
@@ -38,5 +38,5 @@ void TypeBase::abandon(void)
 	_hosedMessage = true;
 }
 
-} // namespace NSGKDBus
+} // namespace GKDBUS::Types
 

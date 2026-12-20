@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,8 +19,7 @@
  *
  */
 
-#ifndef SRC_LIB_DBUS_EVENTS_GKDBUS_EVENT_TYPE_SIG_SSYYY2B_HPP_
-#define SRC_LIB_DBUS_EVENTS_GKDBUS_EVENT_TYPE_SIG_SSYYY2B_HPP_
+#pragma once
 
 #include <cstdint>
 
@@ -31,19 +30,12 @@
 
 #include "callbackEvent.hpp"
 
-
 /* two strings three bytes to bool */
-typedef std::function<
-			const bool(
-				const std::string&,
-				const std::string&,
-				const uint8_t,
-				const uint8_t,
-				const uint8_t
-			) > SIGssyyy2b;
+using SIGssyyy2b = std::function<
+		bool(const std::string &, const std::string &, std::uint8_t, std::uint8_t, std::uint8_t)
+	>;
 
-
-namespace NSGKDBus
+namespace GKDBUS::Events
 {
 
 template <>
@@ -53,6 +45,4 @@ template <>
 		DBusMessage* asyncContainer
 	);
 
-} // namespace NSGKDBus
-
-#endif
+} // namespace GKDBUS::Events

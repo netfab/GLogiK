@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,40 +19,58 @@
  *
  */
 
+#include "config.h"
+
 #include <new>
 #include <sstream>
 
+#include <dbus/dbus-protocol.h> // DBUS_MESSAGE_TYPE_ERROR
+
+#include "lib/dbus/ArgTypes/string.hpp" // ArgString
+
 #include "lib/utils/utils.hpp"
 
+#include "GKDBusMessage.hpp"
 #include "GKDBusRemoteMethodCall.hpp"
 
-namespace NSGKDBus
+namespace GLogiK
+{
+enum class GKeysID : std::uint8_t;
+enum class MKeysID : std::uint8_t;
+}
+
+namespace GKDBUS::Messages
 {
 
 using namespace NSGKUtils;
 
 GKDBusRemoteMethodCall::GKDBusRemoteMethodCall(
 	DBusConnection* const connection,
-	const char* busName,
-	const char* objectPath,
-	const char* interface,
-	const char* method,
+	const std::string & busName,
+	const std::string & objectPath,
+	const std::string & interface,
+	const std::string & method,
 	DBusPendingCall** pending)
 		:	GKDBusMessage(connection),
 			_pendingCall(pending)
 {
 	GK_LOG_FUNC
 
-	if( ! dbus_validate_bus_name(busName, nullptr) )
+	const char* name = busName.c_str();
+	const char* path = objectPath.c_str();
+	const char* intr = interface.c_str();
+	const char* meth = method.c_str();
+
+	if( ! dbus_validate_bus_name(name, nullptr) )
 		throw GKDBusMessageWrongBuild("invalid bus name");
-	if( ! dbus_validate_path(objectPath, nullptr) )
+	if( ! dbus_validate_path(path, nullptr) )
 		throw GKDBusMessageWrongBuild("invalid object path");
-	if( ! dbus_validate_interface(interface, nullptr) )
+	if( ! dbus_validate_interface(intr, nullptr) )
 		throw GKDBusMessageWrongBuild("invalid interface");
-	if( ! dbus_validate_member(method, nullptr) )
+	if( ! dbus_validate_member(meth, nullptr) )
 		throw GKDBusMessageWrongBuild("invalid method name");
 
-	_message = dbus_message_new_method_call(busName, objectPath, interface, method);
+	_message = dbus_message_new_method_call(name, path, intr, meth);
 	if(_message == nullptr)
 		throw GKDBusMessageWrongBuild("can't allocate memory for Remote Object Method Call DBus message");
 	
@@ -114,10 +132,10 @@ GKDBusMessageRemoteMethodCall::~GKDBusMessageRemoteMethodCall()
 
 void GKDBusMessageRemoteMethodCall::initializeRemoteMethodCall(
 	BusConnection wantedConnection,
-	const char* busName,
-	const char* objectPath,
-	const char* interface,
-	const char* method)
+	const std::string & busName,
+	const std::string & objectPath,
+	const std::string & interface,
+	const std::string & method)
 {
 	this->initializeRemoteMethodCall(
 		this->getDBusConnection(wantedConnection),
@@ -126,10 +144,10 @@ void GKDBusMessageRemoteMethodCall::initializeRemoteMethodCall(
 
 void GKDBusMessageRemoteMethodCall::initializeRemoteMethodCall(
 	DBusConnection* const connection,
-	const char* busName,
-	const char* objectPath,
-	const char* interface,
-	const char* method)
+	const std::string & busName,
+	const std::string & objectPath,
+	const std::string & interface,
+	const std::string & method)
 {
 	GK_LOG_FUNC
 
@@ -155,19 +173,19 @@ void GKDBusMessageRemoteMethodCall::appendStringToRemoteMethodCall(const std::st
 		_remoteMethodCall->appendString(value);
 }
 
-void GKDBusMessageRemoteMethodCall::appendUInt8ToRemoteMethodCall(const uint8_t value)
+void GKDBusMessageRemoteMethodCall::appendUInt8ToRemoteMethodCall(const std::uint8_t value)
 {
 	if(_remoteMethodCall != nullptr) /* sanity check */
 		_remoteMethodCall->appendUInt8(value);
 }
 
-void GKDBusMessageRemoteMethodCall::appendUInt32ToRemoteMethodCall(const uint32_t value)
+void GKDBusMessageRemoteMethodCall::appendUInt32ToRemoteMethodCall(const std::uint32_t value)
 {
 	if(_remoteMethodCall != nullptr) /* sanity check */
 		_remoteMethodCall->appendUInt32(value);
 }
 
-void GKDBusMessageRemoteMethodCall::appendUInt64ToRemoteMethodCall(const uint64_t value)
+void GKDBusMessageRemoteMethodCall::appendUInt64ToRemoteMethodCall(const std::uint64_t value)
 {
 	if(_remoteMethodCall != nullptr) /* sanity check */
 		_remoteMethodCall->appendUInt64(value);
@@ -185,7 +203,7 @@ void GKDBusMessageRemoteMethodCall::appendMKeysIDToRemoteMethodCall(const GLogiK
 		_remoteMethodCall->appendMKeysID(bankID);
 }
 
-void GKDBusMessageRemoteMethodCall::sendRemoteMethodCall(void)
+void GKDBusMessageRemoteMethodCall::sendRemoteMethodCall()
 {
 	GK_LOG_FUNC
 
@@ -201,7 +219,7 @@ void GKDBusMessageRemoteMethodCall::sendRemoteMethodCall(void)
 	}
 }
 
-void GKDBusMessageRemoteMethodCall::abandonRemoteMethodCall(void)
+void GKDBusMessageRemoteMethodCall::abandonRemoteMethodCall()
 {
 	GK_LOG_FUNC
 
@@ -217,13 +235,13 @@ void GKDBusMessageRemoteMethodCall::abandonRemoteMethodCall(void)
 	}
 }
 
-void GKDBusMessageRemoteMethodCall::waitForRemoteMethodCallReply(void)
+void GKDBusMessageRemoteMethodCall::waitForRemoteMethodCallReply()
 {
 	GK_LOG_FUNC
 
 	dbus_pending_call_block(_pendingCall);
 
-	uint16_t c = 0;
+	std::uint16_t c = 0;
 
 	DBusMessage* message = nullptr;
 	// TODO could set a timer between retries ?
@@ -263,5 +281,5 @@ void GKDBusMessageRemoteMethodCall::waitForRemoteMethodCallReply(void)
 	dbus_message_unref(message);
 }
 
-} // namespace NSGKDBus
+} // namespace GKDBUS::Messages
 

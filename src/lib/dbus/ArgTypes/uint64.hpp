@@ -2,7 +2,7 @@
  *
  *	This file is part of GLogiK project.
  *	GLogiK, daemon to handle special features on gaming keyboards
- *	Copyright (C) 2016-2025  Fabrice Delliaux <netbox253@gmail.com>
+ *	Copyright (C) 2016-2026  Fabrice Delliaux <netbox253@gmail.com>
  *
  *	This program is free software: you can redistribute it and/or modify
  *	it under the terms of the GNU General Public License as published by
@@ -19,32 +19,31 @@
  *
  */
 
-#ifndef SRC_LIB_DBUS_MSG_GKDBUS_ARGTYPES_UINT64_HPP_
-#define SRC_LIB_DBUS_MSG_GKDBUS_ARGTYPES_UINT64_HPP_
+#pragma once
 
 #include <cstdint>
 
 #include <dbus/dbus.h>
 
-#include "TypeBase.hpp"
 #include "ArgBase.hpp"
+#include "TypeBase.hpp"
 
-namespace NSGKDBus
+namespace GKDBUS::Types
 {
 
 class TypeUInt64
 	:	virtual private TypeBase
 {
 	public:
-		void appendUInt64(const uint64_t value);
+		void appendUInt64(std::uint64_t value);
 
 	protected:
-		TypeUInt64(void) = default;
-		~TypeUInt64(void) = default;
+		TypeUInt64() = default;
+		~TypeUInt64() = default;
 
 		void appendUInt64(
 			DBusMessageIter *iter,
-			const uint64_t value
+			std::uint64_t value
 		);
 
 	private:
@@ -54,16 +53,14 @@ class ArgUInt64
 	:	virtual protected ArgBase
 {
 	public:
-		static const uint64_t getNextUInt64Argument(void);
+		static std::uint64_t getNextUInt64Argument();
 
 	protected:
-		ArgUInt64(void) = default;
-		~ArgUInt64(void) = default;
+		ArgUInt64() = default;
+		~ArgUInt64() = default;
 
 	private:
 
 };
 
-} // namespace NSGKDBus
-
-#endif
+} // namespace GKDBUS::Types
