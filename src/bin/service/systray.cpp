@@ -198,15 +198,15 @@ void DesktopServiceSystray::updateContextMenu(const DevicesMap_type & devices)
 
 			_trayIconMenu->addSeparator();
 
-			QMenu* serviceSubmenu = _trayIconMenu->addMenu("Service");
+			QMenu* serviceSubmenu = _trayIconMenu->addMenu("Desktop service");
 
 			{
-				QAction* restart = new QAction("restart the desktop service", this);
+				QAction* restart = new QAction("restart", this);
 				restart->setIcon( _icons.icon("refresh", palette) );
 				QObject::connect(restart, &QAction::triggered,
 					this, &DesktopServiceSystray::restartService);
 
-				QAction* stop = new QAction("exit the desktop service", this);
+				QAction* stop = new QAction("exit", this);
 				stop->setIcon( _icons.icon("off", palette) );
 				QObject::connect(stop, &QAction::triggered,
 					this, &DesktopServiceSystray::stopService);
