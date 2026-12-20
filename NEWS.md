@@ -1,5 +1,5 @@
 
-0.8.24 (202x-xx-xx)
+0.8.24 (2026-12-20)
 ===================
 - Added explicitly x11-base/xorg-proto >= 2025.1 optional dependency
 - Added explicitly dev-libs/glib >= 2.88.2 optional dependency
